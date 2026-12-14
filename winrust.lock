@@ -1,0 +1,4 @@
+# The WinRust that Oxid is built on. build.ps1 fetches exactly this commit and applies patches/winrust.patch to it.
+repository = https://github.com/Lemxy/WinRust
+version = 0.8.2
+commit = 92bdf064a72f9332487d6403fb8e2da7196d98f9

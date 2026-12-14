@@ -1,0 +1,9 @@
+* text=auto
+# a patch is applied byte for byte: no line ending conversion on checkout
+*.patch -text
+*.cmd text eol=crlf
+*.ttf binary
+*.woff2 binary
+*.ico binary
+*.png binary
+*.webp binary
