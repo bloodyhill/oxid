@@ -189,13 +189,18 @@ pub(crate) unsafe fn corner_place(bar: HWND) {
     let full = crate::FULLSCREEN.load(Relaxed); // the bar's own test: it is out of the way then too
     let mut b: RECT = zeroed();
     GetWindowRect(bar, &mut b);
-    if full || IsWindowVisible(bar) == 0 || !crate::mac_dock() {
+    // Not while a region of the screen is being picked either: the corner was raised over the dimmed screen again
+    // every second, so a selection begun in it (the dock's right end, say) showed the desktop instead.
+    if full || IsWindowVisible(bar) == 0 || !crate::mac_dock() || crate::clip::running() {
         ShowWindow(c, SW_HIDE);
         return;
     }
     let w = sc(72).min(sw - b.right - sc(2)).max(sc(5));
     let h = (sh - b.top + sc(2)).clamp(sc(20), sc(90));
-    SetWindowPos(c, HWND_TOPMOST, sw - w, sh - h, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    // it is topmost from its creation on: once shown it keeps its place in the order, as the bar does, instead of
+    // climbing over whatever came up since (a screen capture's overlay, a menu)
+    let keep = if IsWindowVisible(c) != 0 { SWP_NOZORDER } else { 0 };
+    SetWindowPos(c, HWND_TOPMOST, sw - w, sh - h, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW | keep);
 }
 
 /// Apps may reach under the dock: "fill the screen" is chosen, or some apps are set to. The dock keeps no strip of
@@ -520,7 +525,7 @@ pub(crate) fn hair() -> u32 {
     if style().light() { rgb(198, 201, 208) } else { rgb(72, 72, 78) }
 }
 
-unsafe fn fill_round(dc: HDC, x: f32, y: f32, w: f32, h: f32, rad: f32, c: u32, a: f32) {
+pub(crate) unsafe fn fill_round(dc: HDC, x: f32, y: f32, w: f32, h: f32, rad: f32, c: u32, a: f32) {
     if a <= 0.004 || w <= 0.0 || h <= 0.0 || liquid::fill(dc, x, y, w, h, rad, c, a) {
         return;
     }
@@ -665,7 +670,20 @@ pub(crate) unsafe fn real_name(exe: &str, w: HWND, pin_id: &str) -> String {
             });
         }
     }
-    let found = fly::APP_NAMES.lock().unwrap().as_ref().and_then(|(exes, ids)| ids.get(&id).filter(|_| !id.is_empty()).or_else(|| exes.get(&low)).cloned());
+    // A store app that is not running (pinned to Start by its program file) has no window to ask for its id. Its
+    // folder names the package: "...\WindowsApps\Microsoft.ScreenSketch_11.2610.23.0_x64__8wekyb3d8bbwe\..." is
+    // the family microsoft.screensketch_8wekyb3d8bbwe, and the app ids of the Start menu begin with that and a "!".
+    let family = low.split_once("\\windowsapps\\").and_then(|(_, rest)| {
+        let parts: Vec<&str> = rest.split('\\').next()?.split('_').collect();
+        (parts.len() >= 5).then(|| format!("{}_{}!", parts[0], parts[parts.len() - 1]))
+    });
+    let found = fly::APP_NAMES.lock().unwrap().as_ref().and_then(|(exes, ids)| {
+        ids.get(&id)
+            .filter(|_| !id.is_empty())
+            .or_else(|| exes.get(&low))
+            .or_else(|| family.as_ref().filter(|_| id.is_empty()).and_then(|f| ids.iter().find(|(k, _)| k.starts_with(f.as_str())).map(|(_, v)| v)))
+            .cloned()
+    });
     match found {
         Some(n) => n,
         None if low.is_empty() || is_host(exe) => String::new(),

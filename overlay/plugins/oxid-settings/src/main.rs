@@ -397,10 +397,17 @@ impl App for Glass {
                 _ => {
                     section(ui, "Start", |ui| {
                         ui.spacing = 4.0;
-                        SettingsRow::new("Quick access row").icon(Icon::Star, Color::YELLOW).show(ui, |ui| {
+                        SettingsRow::new("Quick access").icon(Icon::Star, Color::YELLOW).show(ui, |ui| {
                             ui.add(Toggle::new(&mut cfg.favorites));
                         });
-                        ui.caption("Apps pinned to Start, then the ones you open most.");
+                        if cfg.favorites {
+                            SettingsRow::new("Rows").show(ui, |ui| {
+                                let mut rows = (cfg.rows as usize).clamp(1, 4) - 1;
+                                ui.add(Segmented::new(&mut rows, &["1", "2", "3", "4"]).width(200.0));
+                                cfg.rows = rows as u8 + 1;
+                            });
+                        }
+                        ui.caption("Six apps a row: the ones pinned to Start, then the ones you open most. More pins than the rows hold add a row.");
                     });
                     section(ui, "Clock", |ui| {
                         ui.spacing = 4.0;

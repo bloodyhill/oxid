@@ -4,7 +4,7 @@
 #   .\build.ps1 -KeepTree       build and package build\winrust as it is now (while working on Oxid: see capture.ps1)
 #
 # Needs git and Rust (stable, MSVC toolchain). Everything it makes is in build\ and dist\.
-param([string]$Version = "0.1.0", [switch]$KeepTree)
+param([string]$Version = "0.1.1", [switch]$KeepTree)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $src = "$root\build\winrust"

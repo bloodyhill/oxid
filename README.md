@@ -33,8 +33,11 @@ own. Everything WinRust's bar does still works.
   running ones, the tray, a notification bell and the clock on one line.
 - **Full screen your way.** Maximized apps either stop above the dock or take the whole screen, and you choose the
   opposite for single apps. Over a full-screen app the dock slides away and comes back at the bottom edge, or stays.
-- **Start with quick access.** Pinned apps as tiles over the list, in up to three rows, with the apps you open most
-  filling the last one.
+- **Start with quick access.** Pinned apps as tiles over the list, six a row: two rows unless you set one to four,
+  and more pins than the rows hold add a row. The apps you open most fill up the rest. Lock, sleep, hibernate,
+  restart and shut down are at the foot.
+- **A Control Center of the same glass.** Wi-Fi, Bluetooth, the hotspot and airplane mode with what they are set to,
+  five round switches under them, brightness and volume, the player, the battery. Drag any switch to any place.
 - **Show the desktop** with a click in the empty bottom right corner. Click again and your windows are back.
 - **Real names and icons.** Store apps show their own logo and the name they have in the Start menu.
 - **Shortcuts** (the "Oxid shortcuts" mod): `Win+Alt+N` next window of the app in front, `Win+Alt+H` hide the
@@ -68,7 +71,7 @@ Right-click the dock and choose **Oxid settings**, or open **Oxid** from the Sta
 | --- | --- |
 | Appearance | Liquid Glass on or off, light / dark / auto, tint, clarity, accent color, font (Inter, Segoe UI Variable, Segoe UI) |
 | Dock | Icon size, roundness, maximized apps (with the dock below or full screen, and the apps that do the opposite), what the dock does over a full-screen app, search (off / icon / pill), Task View, notifications, the line under running apps |
-| Start & Clock | The quick access row, seconds in the clock |
+| Start & Clock | Quick access and its rows, seconds in the clock |
 
 The settings are plain text files in `%ProgramData%\WinRust` (`glass.txt`, `dock-apps.txt`), read again every second.
 

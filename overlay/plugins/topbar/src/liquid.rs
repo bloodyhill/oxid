@@ -261,9 +261,15 @@ fn trace(what: &str, t0: std::time::Instant, w: i32, h: i32) {
     if let Some(f) = F.get_or_init(|| std::env::var("WINRUST_GLASS_TRACE").ok()) {
         use std::io::Write;
         if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(f) {
-            let _ = writeln!(o, "{what} {w}x{h} {:.1} ms", t0.elapsed().as_secs_f32() * 1000.0);
+            let _ = writeln!(o, "[{:>7.1}] {what} {w}x{h} {:.1} ms", since_start(), t0.elapsed().as_secs_f32() * 1000.0);
         }
     }
+}
+
+/// Milliseconds since the first trace line: where the time between two steps went.
+fn since_start() -> f32 {
+    static T0: OnceLock<std::time::Instant> = OnceLock::new();
+    T0.get_or_init(std::time::Instant::now).elapsed().as_secs_f32() * 1000.0
 }
 
 /// A line in the trace (see `trace`).
@@ -272,7 +278,7 @@ pub(crate) fn note(what: &str) {
     if let Some(f) = F.get_or_init(|| std::env::var("WINRUST_GLASS_TRACE").ok()) {
         use std::io::Write;
         if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(f) {
-            let _ = writeln!(o, "{what}");
+            let _ = writeln!(o, "[{:>7.1}] {what}", since_start());
         }
     }
 }
