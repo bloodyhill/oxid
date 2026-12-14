@@ -8,7 +8,7 @@ $src = "$root\build\winrust"
 if (-not (Test-Path "$src\.git")) { throw "build\winrust does not exist yet: run .\build.ps1 first" }
 
 # WinRust's files (Cargo.lock is the build's own business: it is kept whole, in overlay\)
-git -C $src diff --binary "--output=$root\patches\winrust.patch" HEAD -- . ":(exclude)Cargo.lock"
+git -C $src diff --binary --full-index "--output=$root\patches\winrust.patch" HEAD -- . ":(exclude)Cargo.lock"
 if ($LASTEXITCODE -ne 0) { throw "git diff failed" }
 
 # Oxid's files: everything in the tree that WinRust neither has nor ignores

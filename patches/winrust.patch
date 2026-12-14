@@ -1,5 +1,5 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index f473649..a7414b7 100644
+index f473649aa7d4145f6d6202ecce7348d31b4f4053..a7414b7f9309fe10a738cf3453272da2377e12da 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
 @@ -48,11 +48,12 @@ members = [
@@ -27,7 +27,7 @@ index f473649..a7414b7 100644
 +[profile.release.package.rust-glass]
 +opt-level = 3 # Liquid Glass: per-frame work for the macOS style
 diff --git a/common/src/desktop.rs b/common/src/desktop.rs
-index c5ae935..c3b1164 100644
+index c5ae9353a4f247aa6e37590c6db8e2e6d3adf6b8..c3b1164bf01470b34979d37f4b00f0569ef7a421 100644
 --- a/common/src/desktop.rs
 +++ b/common/src/desktop.rs
 @@ -6,21 +6,39 @@ use windows_sys::{
@@ -82,7 +82,7 @@ index c5ae935..c3b1164 100644
      }
  }
 diff --git a/common/src/style.rs b/common/src/style.rs
-index a004dd2..7ed4674 100644
+index a004dd22a69075d061927e28b1376c4bdbd7d067..7ed4674cdbf441ecb7e90096c7dd0e96d0ecc1f5 100644
 --- a/common/src/style.rs
 +++ b/common/src/style.rs
 @@ -16,9 +16,10 @@ pub enum Style {
@@ -415,7 +415,7 @@ index a004dd2..7ed4674 100644
  pub fn icon_face() -> &'static str {
      static F: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
 diff --git a/plugins/topbar/Cargo.toml b/plugins/topbar/Cargo.toml
-index 3f449b0..5f61a73 100644
+index 3f449b06ee98e6cf3b7adb949545ea3a613c3e0d..5f61a7376b1cf84643361e2dd1e18672ba781956 100644
 --- a/plugins/topbar/Cargo.toml
 +++ b/plugins/topbar/Cargo.toml
 @@ -6,6 +6,7 @@ license = "MIT OR Apache-2.0"
@@ -427,7 +427,7 @@ index 3f449b0..5f61a73 100644
  # COM only where raw vtables would be long: master volume, .lnk targets, WMI
  windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole", "Win32_System_Rpc", "Win32_System_Wmi", "Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_Storage_FileSystem", "Devices_Radios", "ApplicationModel", "UI_Notifications", "UI_Notifications_Management", "Foundation_Collections", "Media_Control", "Networking_Connectivity", "Networking_NetworkOperators"] }
 diff --git a/plugins/topbar/src/fly.rs b/plugins/topbar/src/fly.rs
-index 0adbfc9..832dda5 100644
+index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..832dda5fff47a706733670b7a228161466b0f4e1 100644
 --- a/plugins/topbar/src/fly.rs
 +++ b/plugins/topbar/src/fly.rs
 @@ -41,6 +41,7 @@ enum Act {
@@ -1123,7 +1123,7 @@ index 0adbfc9..832dda5 100644
                          return 0;
                      }
 diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
-index 6f89c00..17136e9 100644
+index 6f89c004aeb6e628318010bf839a5269dd3a0815..17136e9e2a372ee97a0377f7d7694fe0a5467a99 100644
 --- a/plugins/topbar/src/main.rs
 +++ b/plugins/topbar/src/main.rs
 @@ -23,6 +23,8 @@ mod clip;
@@ -1806,7 +1806,7 @@ index 6f89c00..17136e9 100644
          SH_MSG.set(RegisterWindowMessageW(wide("SHELLHOOK").as_ptr()));
          SetProcessDPIAware();
 diff --git a/plugins/topbar/src/settings.rs b/plugins/topbar/src/settings.rs
-index 0424d37..80ef9ef 100644
+index 0424d374b9220eadd5f0f42d43025c40ccafbf42..80ef9efcdc92043194a151843690a2d353d31f25 100644
 --- a/plugins/topbar/src/settings.rs
 +++ b/plugins/topbar/src/settings.rs
 @@ -114,6 +114,7 @@ pub(crate) fn style_name(s: i18n::style::Style) -> &'static str {
