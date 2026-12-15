@@ -18,7 +18,6 @@ const ACCENTS: [(&str, u32); 8] = [
     ("Green", 0x30D158),
     ("Graphite", 0x8E8E93),
 ];
-const GLYPH_SIZES: [u8; 5] = [50, 60, 70, 80, 100]; // the dock's small symbols follow the app icons' size
 
 struct Glass {
     cfg: GlassCfg,
@@ -361,7 +360,7 @@ impl App for Glass {
                         SettingsRow::new("Icon size").icon(Icon::Grid, Color::BLUE).show(ui, |ui| {
                             ui.add(Segmented::new(&mut icon, &["XS", "S", "M", "L", "XL"]).width(230.0));
                         });
-                        ui.caption("The two are set apart. An icon keeps a little air above and below, so a small dock holds a smaller icon.");
+                        ui.caption("The clock and the status symbols follow the dock size. An icon keeps a little air above and below, so a small dock holds a smaller icon.");
                         ui.separator();
                         SettingsRow::new("Roundness").icon(Icon::Window, Color::PURPLE).show(ui, |ui| {
                             ui.add(Slider::new(&mut round, 0.0..=1.0).width(200.0));
@@ -446,9 +445,6 @@ impl App for Glass {
         self.preview(ctx, area);
 
         if before != (self.cfg, self.tint, self.clarity, self.appearance, self.round, self.font, self.icon, self.accent, self.search, self.fill, self.float) {
-            if before.6 != self.icon {
-                st::set_icon_size(GLYPH_SIZES[self.icon.min(4)]);
-            }
             if before.7 != self.accent {
                 write_accent(self.accent);
             }

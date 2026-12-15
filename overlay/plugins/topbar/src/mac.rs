@@ -50,6 +50,11 @@ fn sizes() -> (f32, f32) {
     i18n::style::dock_sizes(g.icon, g.dock, (22 + size_step()) as f32 + 16.0 * i18n::style::icon_size() as f32 / 100.0)
 }
 
+/// The size of the side text and of the side symbols (1.0: 13 px and 16 px): they follow the dock's height.
+pub(crate) fn side() -> (f32, f32) {
+    i18n::style::dock_side(sizes().1)
+}
+
 /// An app icon, px.
 pub(crate) fn icon_rest() -> f32 {
     sizes().0 * crate::SCALE.get()
@@ -870,7 +875,8 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
     wash(dc, grp, tg * 0.1 + press_t(WIFI_I).max(press_t(VOL_I)).max(press_t(BAT_I)) * 0.07, sc(8));
     let x = tb.left + sc(SYS_LANG);
     SelectObject(dc, f_small);
-    LANG_LABEL.with_borrow(|label| text(dc, label, cell(tb.left, sc(SYS_LANG)), mix(ink, pal().dim, 0.3), DT_CENTER));
+    let lang = LANG_LABEL.with_borrow(|label| shelf::short_lang(label)); // EN, AR: two letters, as on the notch
+    text(dc, &lang, cell(tb.left, sc(SYS_LANG)), mix(ink, pal().dim, 0.3), DT_CENTER);
     net_icon(dc, x + sc(SYS_WIFI) / 2, mid, icon_sc(16), f_glyph);
     SelectObject(dc, f_glyph);
     let (vol, muted) = VOL.get();

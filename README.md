@@ -32,6 +32,7 @@ own. Everything WinRust's bar does still works.
 - **A slim dock.** Start, search (a pill, just an icon, or nothing), Task View, your apps with a line under the
   running ones, the tray, a notification bell and the clock on one line.
   Its height and the size of its icons are set apart, each from XS to XL (Oxid settings, Dock).
+  The clock, the typing language (EN, AR) and the status symbols follow the dock's height.
 - **Full screen your way.** Maximized apps either stop above the dock or take the whole screen, and you choose the
   opposite for single apps. Over a full-screen app the dock gets out of the way and comes back the moment the pointer
   touches the bottom edge, or stays.

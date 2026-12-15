@@ -362,6 +362,9 @@ mod tests {
         assert_eq!(dock_sizes(38, 34, 33.2), (27.0, 34.0)); // a big icon in a small dock: what fits
         assert_eq!(dock_sizes(0, 34, 30.0), (27.0, 34.0));
         assert_eq!((nearest_size(&DOCK_ICONS, 33.2), nearest_size(&DOCK_HEIGHTS, 42.2)), (2, 2)); // M and M
+        // the side text and symbols grow with the dock, whatever the icon: 11 to 16 px of text, 14 to 19 px symbols
+        let px: Vec<(i32, i32)> = DOCK_HEIGHTS.iter().map(|&d| winrust_common::style::dock_side(d as f32)).map(|(t, g)| ((13.0 * t).round() as i32, (16.0 * g).round() as i32)).collect();
+        assert_eq!(px, [(11, 14), (13, 15), (14, 17), (15, 18), (16, 19)]);
     }
 
     #[test]
