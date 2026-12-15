@@ -1743,7 +1743,7 @@ index c645e8a56a10a3abbadb6555025c36fd83bb5c9a..c37dc25dcb5bd95e93d2dc1488ed468a
                          return 0;
                      }
 diff --git a/plugins/topbar/src/island.rs b/plugins/topbar/src/island.rs
-index 9dcd3498354cd49713a95965c7168768317a1a48..c159b9beae2169a4d0eec2f186b0ac19233d6dc3 100644
+index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437aa01f356 100644
 --- a/plugins/topbar/src/island.rs
 +++ b/plugins/topbar/src/island.rs
 @@ -1,41 +1,81 @@
@@ -1925,7 +1925,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..c159b9beae2169a4d0eec2f186b0ac19
  }
  fn media() -> Option<crate::quick::Media> {
      crate::quick::MEDIA.lock().ok().and_then(|m| m.clone())
-@@ -96,22 +166,31 @@ unsafe fn fullscreen_app() -> bool {
+@@ -96,26 +166,36 @@ unsafe fn fullscreen_app() -> bool {
      v
  }
  
@@ -1966,7 +1966,13 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..c159b9beae2169a4d0eec2f186b0ac19
          Size::Expanded if has_media => EXPANDED,
          Size::Expanded => EXPANDED_IDLE,
      };
-@@ -134,26 +213,57 @@ pub(crate) fn spring(mut x: f32, mut v: f32, to: f32, dt: f32) -> (f32, f32) {
+-    (w, h + if notch() { NOTCH_EXTRA } else { 0.0 })
++    // the notch's extra height is for what it shows; the line at rest stays as thin as it is
++    (w, h + if notch() && !matches!(s, Size::Hidden | Size::Nub) { NOTCH_EXTRA } else { 0.0 })
+ }
+ 
+ /// One step of a critically-damped-ish spring toward `to` (Apple's island overshoots a touch: so does this).
+@@ -134,26 +214,57 @@ pub(crate) fn spring(mut x: f32, mut v: f32, to: f32, dt: f32) -> (f32, f32) {
  
  /// The window's top-left y in screen px: under a bar at the top, else at the screen edge (a notch touches it).
  unsafe fn top_y() -> i32 {
@@ -2033,7 +2039,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..c159b9beae2169a4d0eec2f186b0ac19
  /// Creates the window once (on the bar's thread) and shows or hides it for the setting. Safe to call any time.
  pub(crate) unsafe fn update() {
      if ST.with_borrow(|s| s.hwnd.is_null()) {
-@@ -162,23 +272,25 @@ pub(crate) unsafe fn update() {
+@@ -162,23 +273,25 @@ pub(crate) unsafe fn update() {
          }
          let hi = GetModuleHandleW(null());
          let class = wide(CLASS);
@@ -2066,7 +2072,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..c159b9beae2169a4d0eec2f186b0ac19
      SetTimer(h, TIMER, FRAME_MS, None); // step() fades it in or out and slows the timer when it rests
  }
  
-@@ -252,29 +364,171 @@ fn watch_media() {
+@@ -252,29 +365,171 @@ fn watch_media() {
      });
  }
  
@@ -2249,7 +2255,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..c159b9beae2169a4d0eec2f186b0ac19
          if (s.alpha - ta).abs() < 0.01 {
              s.alpha = ta;
          }
-@@ -285,9 +539,17 @@ unsafe fn step() -> bool {
+@@ -285,9 +540,17 @@ unsafe fn step() -> bool {
          if settled {
              (s.w, s.h, s.vw, s.vh) = (tw, th, 0.0, 0.0);
          }
@@ -2270,7 +2276,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..c159b9beae2169a4d0eec2f186b0ac19
      });
      let alpha = ST.with_borrow(|s| s.alpha);
      if alpha <= 0.0 {
-@@ -297,13 +559,22 @@ unsafe fn step() -> bool {
+@@ -297,13 +560,22 @@ unsafe fn step() -> bool {
          }
          return moving;
      }
@@ -2295,7 +2301,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..c159b9beae2169a4d0eec2f186b0ac19
      let (w, h) = (sc(lw.round() as i32).max(2), sc(lh.round() as i32).max(2));
      let sx = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
      let sy = top_y();
-@@ -324,94 +595,168 @@ unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>) {
+@@ -324,94 +596,168 @@ unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>) {
  
      // 1. the mask: the pill (or the notch, its top corners square under the screen edge) in white, anti-aliased
      px.fill(0);
@@ -2525,7 +2531,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..c159b9beae2169a4d0eec2f186b0ac19
      for (p, &c) in px.iter_mut().zip(mask.iter()) {
          let a = c as u32 * a_all / 255;
          let (r, g, b) = ((*p >> 16 & 255) * a / 255, (*p >> 8 & 255) * a / 255, (*p & 255) * a / 255);
-@@ -537,55 +882,130 @@ unsafe fn island_fonts() -> Fonts {
+@@ -537,55 +883,130 @@ unsafe fn island_fonts() -> Fonts {
              // always the system sans (Segoe UI Variable / Segoe UI): the island looks modern in every style, colours still follow it
              let (face, gface) = (wide(winrust_common::style::sans_face()), wide(winrust_common::style::icon_face()));
              let font = |f: &[u16], px: i32, wt: i32| CreateFontW(-sc(px), 0, 0, 0, wt, 0, 0, 0, 1, 0, 0, 5, 0, f.as_ptr());
@@ -2680,7 +2686,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..c159b9beae2169a4d0eec2f186b0ac19
                  ST.with_borrow_mut(|s| s.last_poll = t);
                  poll_media();
              }
-@@ -596,43 +1016,85 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
+@@ -596,43 +1017,85 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
              }
              0
          }
@@ -2784,7 +2790,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..c159b9beae2169a4d0eec2f186b0ac19
          _ => DefWindowProcW(h, msg, wp, lp),
      }
  }
-@@ -658,21 +1120,28 @@ mod tests {
+@@ -658,21 +1121,28 @@ mod tests {
      use super::*;
  
      #[test]
@@ -2824,7 +2830,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..c159b9beae2169a4d0eec2f186b0ac19
      }
  
      #[test]
-@@ -688,10 +1157,24 @@ mod tests {
+@@ -688,10 +1158,24 @@ mod tests {
      }
  
      #[test]
