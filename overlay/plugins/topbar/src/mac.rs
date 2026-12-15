@@ -55,6 +55,80 @@ pub(crate) fn side() -> (f32, f32) {
     i18n::style::dock_side(sizes().1)
 }
 
+/// The dock's status group, px from its left edge: the language's slot, then one pill with the network symbol, the
+/// volume and the battery with its percentage. The three symbols are one height, and the air between their ink is
+/// the same as at the pill's two ends.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub(crate) struct Status {
+    pub lang: i32,      // the language slot's width
+    pub pill: i32,      // where the pill starts
+    pub wifi: (i32, i32), // the network symbol: its centre and its size (the symbol is 1.25 of it wide, as tall as it)
+    pub vol: i32,       // the volume's ink: its left edge
+    pub bat: (i32, i32, i32), // the battery: its left edge (-1: none), width and height
+    pub pct: i32,       // the percentage's left edge
+    pub cuts: (i32, i32), // where the volume's and the battery's parts of the pill start, for the pointer
+    pub w: i32,         // the whole group
+}
+
+/// `u`: px per unit (a symbol's box is 16 units); `vol_w`: the volume glyph's ink; `pct_w`: the percentage's text,
+/// None without a battery.
+pub(crate) fn status_layout(u: f32, vol_w: i32, pct_w: Option<i32>) -> Status {
+    let r = |v: f32| (v * u).round() as i32;
+    let (pad, gap) = (r(9.0), r(9.0));
+    let (lang, size) = (r(36.0), r(13.5)); // as tall as the volume glyph's ink
+    let wifi_w = (size as f32 * 1.25).round() as i32;
+    let pill = lang + r(2.0);
+    let x0 = pill + pad;
+    let vol = x0 + wifi_w + gap;
+    let mut st = Status { lang, pill, wifi: (x0 + wifi_w / 2, size), vol, bat: (-1, r(22.0), r(11.0)), cuts: (vol - gap / 2, i32::MAX), ..Default::default() };
+    let mut end = vol + vol_w;
+    if let Some(pw) = pct_w {
+        st.bat.0 = end + gap;
+        st.cuts.1 = st.bat.0 - gap / 2;
+        st.pct = st.bat.0 + st.bat.1 + r(2.5) + r(5.5); // after the battery's nub
+        end = st.pct + pw;
+    }
+    st.w = end + pad;
+    st
+}
+
+thread_local! {
+    static STATUS: Cell<(u64, Status, [i32; 4])> = const { Cell::new((0, Status { lang: 0, pill: 0, wifi: (0, 0), vol: 0, bat: (0, 0, 0), pct: 0, cuts: (0, 0), w: 0 }, [0; 4])) };
+}
+
+/// The status group as it stands now, and the volume glyph's ink in its font: where it starts in the glyph's cell
+/// (x, then y from the cell's top) and its size. Measured again only when the fonts or the percentage change.
+pub(crate) unsafe fn status() -> (Status, [i32; 4]) {
+    let [_, f_small, f_glyph, _] = bar_fonts();
+    let pct = BAT.get().0;
+    let u = side().1 * crate::SCALE.get();
+    let key = crate::FONTS.get().1 ^ key_of((pct, u.to_bits())) | 1;
+    let (k, st, ink) = STATUS.get();
+    if k == key {
+        return (st, ink);
+    }
+    use windows_sys::Win32::Graphics::Gdi::{GetGlyphOutlineW, GetTextMetricsW, FIXED, GGO_METRICS, GLYPHMETRICS, MAT2, TEXTMETRICW};
+    let dc = CreateCompatibleDC(null_mut());
+    let old = SelectObject(dc, f_glyph);
+    let (mut gm, mut tm): (GLYPHMETRICS, TEXTMETRICW) = (zeroed(), zeroed());
+    let one = FIXED { fract: 0, value: 1 };
+    let m = MAT2 { eM11: one, eM12: FIXED { fract: 0, value: 0 }, eM21: FIXED { fract: 0, value: 0 }, eM22: one };
+    GetTextMetricsW(dc, &mut tm);
+    let em = (16.0 * u).round() as i32;
+    // the loudest glyph: the others are the same speaker with fewer waves, so they all start where it starts
+    let ink = if GetGlyphOutlineW(dc, 0xE995, GGO_METRICS, &mut gm, 0, null_mut(), &m) != u32::MAX && gm.gmBlackBoxX > 0 {
+        [gm.gmptGlyphOrigin.x, gm.gmBlackBoxX as i32, tm.tmAscent - gm.gmptGlyphOrigin.y, gm.gmBlackBoxY as i32]
+    } else {
+        [0, em, em / 8, em * 3 / 4]
+    };
+    let pw = (pct >= 0).then(|| text_size(dc, f_small, &format!("{pct}%")).0);
+    SelectObject(dc, old);
+    DeleteDC(dc);
+    let st = status_layout(u, ink[1], pw);
+    STATUS.set((key, st, ink));
+    (st, ink)
+}
+
 /// An app icon, px.
 pub(crate) fn icon_rest() -> f32 {
     sizes().0 * crate::SCALE.get()
@@ -869,25 +943,27 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
     widgets::paint(dc, l.wid.0, top, bot);
     paint_power(dc, &l, hot, f_glyph, |s, len| RECT { left: s, top, right: s + len, bottom: bot });
     let tb = RECT { left: l.sys.0, top, right: l.sys.1, bottom: bot };
-    wash(dc, cell(tb.left, sc(SYS_LANG)), lit(LANG, hot == LANG), sc(8));
-    let grp = RECT { left: tb.left + sc(SYS_LANG + 2), top, right: tb.right, bottom: bot };
+    let (st, vink) = status();
+    wash(dc, cell(tb.left, st.lang), lit(LANG, hot == LANG), sc(8));
+    let grp = RECT { left: tb.left + st.pill, top, right: tb.right, bottom: bot };
     let tg = hv(SYS_GRP, matches!(hot, WIFI_I | VOL_I | BAT_I) || fly::is_open(fly::Kind::Quick));
     wash(dc, grp, tg * 0.1 + press_t(WIFI_I).max(press_t(VOL_I)).max(press_t(BAT_I)) * 0.07, sc(8));
-    let x = tb.left + sc(SYS_LANG);
     SelectObject(dc, f_small);
     let lang = LANG_LABEL.with_borrow(|label| shelf::short_lang(label)); // EN, AR: two letters, as on the notch
-    text(dc, &lang, cell(tb.left, sc(SYS_LANG)), mix(ink, pal().dim, 0.3), DT_CENTER);
-    net_icon(dc, x + sc(SYS_WIFI) / 2, mid, icon_sc(16), f_glyph);
+    text(dc, &lang, cell(tb.left, st.lang), mix(ink, pal().dim, 0.3), DT_CENTER);
+    net_icon(dc, tb.left + st.wifi.0, mid, st.wifi.1, f_glyph);
     SelectObject(dc, f_glyph);
     let (vol, muted) = VOL.get();
     let vg = if muted || vol == 0 { "\u{E74F}" } else if vol < 34 { "\u{E993}" } else if vol < 67 { "\u{E994}" } else { "\u{E995}" };
-    let xv = x + sc(SYS_WIFI);
-    text(dc, vg, cell(xv, sc(SYS_VOL)), if muted { BAD } else { ink }, DT_CENTER);
+    // by its ink, not its cell: the speaker starts where the layout says and stands level with its neighbours
+    SetTextColor(dc, if muted { BAD } else { ink });
+    let vw = wide(vg);
+    windows_sys::Win32::Graphics::Gdi::TextOutW(dc, tb.left + st.vol - vink[0], mid - vink[3] / 2 - vink[2], vw.as_ptr(), vw.len() as i32 - 1);
     let (pct, ac) = BAT.get();
     if pct >= 0 {
         // the battery: a rounded outline, the charge as a fill, the percentage beside it
-        let x = xv + sc(SYS_VOL) + sc(2);
-        let (bw, bh) = (icon_sc(SYS_BAT_W), icon_sc(11));
+        let x = tb.left + st.bat.0;
+        let (bw, bh) = (st.bat.1, st.bat.2);
         let by = mid - bh / 2;
         let g = canvas(dc);
         if !g.is_null() {
@@ -912,7 +988,7 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
             GdipDeleteGraphics(g);
         }
         SelectObject(dc, f_small);
-        text(dc, &format!("{pct}%"), cell(x + bw + sc(7), sc(SYS_BAT_PCT)), ink, DT_LEFT);
+        text(dc, &format!("{pct}%"), RECT { left: tb.left + st.pct, top, right: tb.right + sc(40), bottom: bot }, ink, DT_LEFT | DT_NOCLIP);
     }
     // the bell: lit in the accent with their number when notifications wait
     let bw = bell_w();

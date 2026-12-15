@@ -362,9 +362,24 @@ mod tests {
         assert_eq!(dock_sizes(38, 34, 33.2), (27.0, 34.0)); // a big icon in a small dock: what fits
         assert_eq!(dock_sizes(0, 34, 30.0), (27.0, 34.0));
         assert_eq!((nearest_size(&DOCK_ICONS, 33.2), nearest_size(&DOCK_HEIGHTS, 42.2)), (2, 2)); // M and M
-        // the side text and symbols grow with the dock, whatever the icon: 11 to 16 px of text, 14 to 19 px symbols
+        // the side text and symbols grow with the dock, whatever the icon: 11 to 16 px of text, 13 to 17 px symbols
         let px: Vec<(i32, i32)> = DOCK_HEIGHTS.iter().map(|&d| winrust_common::style::dock_side(d as f32)).map(|(t, g)| ((13.0 * t).round() as i32, (16.0 * g).round() as i32)).collect();
-        assert_eq!(px, [(11, 14), (13, 15), (14, 17), (15, 18), (16, 19)]);
+        assert_eq!(px, [(11, 13), (13, 14), (14, 16), (15, 16), (16, 17)]);
+    }
+
+    #[test]
+    fn the_status_symbols_stand_evenly() {
+        // 3 px a unit; the volume's ink 45 px, "77%" 66 px
+        let s = crate::mac::status_layout(3.0, 45, Some(66));
+        let wifi = (s.wifi.0 - 25, s.wifi.0 - 25 + 51); // a 41 px symbol is 51 px wide
+        let pad = wifi.0 - s.pill;
+        assert_eq!(pad, 27);
+        assert_eq!((s.vol - wifi.1, s.bat.0 - (s.vol + 45)), (pad, pad)); // the same air between the three
+        assert_eq!(s.w - (s.pct + 66), pad); // and after the percentage
+        assert_eq!((s.wifi.1, s.bat.2), (41, 33)); // one height: the symbol is as tall as its size, the battery a little less
+        assert!(s.cuts.0 > wifi.1 && s.cuts.0 < s.vol && s.cuts.1 > s.vol + 45 && s.cuts.1 < s.bat.0);
+        let none = crate::mac::status_layout(3.0, 45, None);
+        assert_eq!((none.bat.0, none.w), (-1, none.vol + 45 + pad)); // no battery: the pill ends after the volume
     }
 
     #[test]
