@@ -32,13 +32,19 @@ own. Everything WinRust's bar does still works.
 - **A slim dock.** Start, search (a pill, just an icon, or nothing), Task View, your apps with a line under the
   running ones, the tray, a notification bell and the clock on one line.
 - **Full screen your way.** Maximized apps either stop above the dock or take the whole screen, and you choose the
-  opposite for single apps. Over a full-screen app the dock slides away and comes back at the bottom edge, or stays.
+  opposite for single apps. Over a full-screen app the dock slides away and comes back the moment the pointer
+  touches the bottom edge, or stays.
 - **Start with quick access.** Pinned apps as tiles over the list, six a row: two rows unless you set one to four,
   and more pins than the rows hold add a row. The apps you open most fill up the rest. Lock, sleep, hibernate,
   restart and shut down are at the foot.
 - **A Control Center of the same glass.** Wi-Fi, Bluetooth, the hotspot and airplane mode with what they are set to,
   five round switches under them, brightness and volume, the sound output with a list to switch it (a right-click
   on the dock's speaker opens that list directly), the player, the battery. Drag any switch to any place.
+- **An island that keeps out of the way** (off until you switch it on: right click the dock, Settings, Island).
+  At rest it is a tiny dim line at the top of the screen, or nothing at all, and clicks go through it. It shows
+  itself for a moment when something changes: the volume, the brightness, Caps Lock, the sound output, the
+  charger, a new track, a reminder. Rest the pointer on the top edge and it opens: the track with its position
+  and controls, or the time and date, and buttons for mute, the next sound output, a screenshot and a timer.
 - **Show the desktop** with a click in the empty bottom right corner. Click again and your windows are back.
 - **Real names and icons.** Store apps show their own logo and the name they have in the Start menu.
 - **Shortcuts** (the "Oxid shortcuts" mod): `Win+Alt+N` next window of the app in front, `Win+Alt+H` hide the
@@ -120,6 +126,8 @@ To work on Oxid, edit in `build\winrust` after a first build, build again with `
 - [rust-glass](https://github.com/MasterKPG/rust-glass) by MasterKPG: the Liquid Glass renderer and the settings
   app's interface. MIT or Apache-2.0.
 - [Inter](https://rsms.me/inter/) by Rasmus Andersson: the typeface. SIL Open Font License 1.1.
+- [PixelPerch](https://github.com/Rover1218/PixelPerch) by Rover1218: where the island's notices, timer and
+  quick buttons come from as ideas. None of its code is used.
 
 Oxid is under the same terms as WinRust: [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your choice.
 `patches/winrust.patch` quotes lines of WinRust's source, which stay under WinRust's licence. The licence texts of everything above ship in the release's `licenses` folder.
