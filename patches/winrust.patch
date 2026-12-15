@@ -2947,7 +2947,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..45483380301e6588a7ecb8320ac104ad
      }
  }
 diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
-index b42f0d9ea6697adfbdff87a217bd8fadd771f666..767ec546b97d90e4fad41da135fd080c917d9b41 100644
+index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6222f9458 100644
 --- a/plugins/topbar/src/main.rs
 +++ b/plugins/topbar/src/main.rs
 @@ -24,6 +24,8 @@ mod widgets; // the mods' widgets on the bar
@@ -3582,8 +3582,8 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..767ec546b97d90e4fad41da135fd080c
 +    let (sh, now) = (GetSystemMetrics(SM_CYSCREEN), now_ms());
 +    // hidden: the last rows of the screen; shown: anywhere over the dock's strip
 +    let over = pt.y >= sh - sc(2).max(1) || (pt.y >= sh - bar_h() - dock_gap() && BAR_P.get() > 0.0) || shelf::under(pt);
-+    if over || fly::any_open() || tray_in_use() {
-+        DESK_T.set(now);
++    if over || fly::any_open() || tray_in_use() || thumbs::preview_of() != NONE {
++        DESK_T.set(now); // (previews close by themselves once the pointer has left them)
 +    }
 +    let desk = now.saturating_sub(DESK_T.get()) >= delay;
 +    if DESK_HIDE.swap(desk, Relaxed) != desk {
@@ -3911,7 +3911,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..767ec546b97d90e4fad41da135fd080c
          SEARCH | TASKVIEW => l.lead_pos(h).unwrap_or(l.x0) + l.bw / 2,
          CLOCK => (l.clock.0 + l.clock.1) / 2,
          SHOWDESK => l.clock.1 + sc(3),
-@@ -4618,6 +5039,30 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4618,6 +5039,34 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
          }
          WM_PAINT => paint(hwnd),
          WM_ERASEBKGND => return 1,
@@ -3932,6 +3932,10 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..767ec546b97d90e4fad41da135fd080c
 +            KillTimer(hwnd, 2);
 +            let h = HOT.get();
 +            if h != NONE && !(h == SEARCH && mac::search().2) && !fly::any_open() {
++                if thumbs::preview_of() == h {
++                    return 0; // back on the app whose previews are open: they say more than its name
++                }
++                thumbs::hide_preview(); // another app's
 +                let cx = tip_cx(&bar_layout(hwnd), h);
 +                show_tip(if h >= 0 { mac::label(h) } else { tip_text(h) }, cx);
 +                if h >= 1 {
@@ -3942,7 +3946,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..767ec546b97d90e4fad41da135fd080c
          WM_TIMER if wp == 2 => {
              KillTimer(hwnd, 2);
              let h = HOT.get();
-@@ -4632,6 +5077,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4632,6 +5081,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
          }
          WM_TIMER if wp == 6 => hide_tip(hwnd), // the volume readout after a wheel turn
          WM_TIMER if wp == 3 => fs_update(hwnd),
@@ -3950,7 +3954,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..767ec546b97d90e4fad41da135fd080c
          WM_TIMER if wp == 7 => {
              KillTimer(hwnd, 7);
              let (tid, before, next) = LANG_TRY.get();
-@@ -4669,15 +5115,24 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4669,15 +5119,24 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
          ALT_UP if wp == 2 => alt_close(SW.with_borrow(|(_, i)| *i)),
          ALT_UP => alt_done(wp == 1),
          TOAST => {
@@ -3978,11 +3982,13 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..767ec546b97d90e4fad41da135fd080c
          VOLKEY => {
              if wp == 2 { toggle_mute() } else { add_volume(if wp == 0 { 4 } else { -4 }) }
              KillTimer(hwnd, 2);
-@@ -4734,14 +5189,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4733,15 +5192,20 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+             let mut tme = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
              TrackMouseEvent(&mut tme);
              if HOT.replace(h) != h {
++                // the previews stay: the way up to them leaves the app's button, often across a neighbour's. They
++                // close by themselves a moment after the pointer has left both them and their app (thumbs: timer 1)
                  hide_tip(hwnd);
-+                thumbs::hide_preview();
 +                KillTimer(hwnd, 42);
                  if h != NONE {
 -                    SetTimer(hwnd, 2, 450, None);
@@ -3994,14 +4000,11 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..767ec546b97d90e4fad41da135fd080c
          }
          WM_MOUSELEAVE => {
              hide_tip(hwnd);
-+            KillTimer(hwnd, 42);
-+            if mac_dock() {
-+                thumbs::hide_preview();
-+            }
++            KillTimer(hwnd, 42); // (not the previews: they are above the dock, and the pointer leaves it to reach them)
              HOT.set(-1);
              InvalidateRect(hwnd, null(), 0);
          }
-@@ -4807,7 +5269,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4807,7 +5271,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                  place(hwnd);
              }
          }
@@ -4017,7 +4020,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..767ec546b97d90e4fad41da135fd080c
          WM_SETTINGCHANGE if wp == SPI_SETWORKAREA as usize => {
              if work_area_drifted() && may_fix_drift() { place(hwnd); }
          }
-@@ -4851,10 +5320,17 @@ fn main() {
+@@ -4851,10 +5322,17 @@ fn main() {
              screenshot();
              return;
          }
@@ -4036,7 +4039,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..767ec546b97d90e4fad41da135fd080c
              let (mut tok, mut inp): (usize, GdiplusStartupInput) = (0, zeroed());
              inp.GdiplusVersion = 1;
              GdiplusStartup(&mut tok, &inp, null_mut());
-@@ -4876,6 +5352,9 @@ fn main() {
+@@ -4876,6 +5354,9 @@ fn main() {
                  let sub = tf!("Запущено · {}", "Running · {}", ja: "実行中 · {}", pt: "Em execução · {}", zh: "运行中 · {}", es: "En ejecución · {}", de: "Aktiv · {}", fr: "En cours · {}", tr: "Çalışıyor · {}", tw: "執行中 · {}", windows_ru(3));
                  fly::menu(GetSystemMetrics(SM_CXSCREEN) / 2, Some((null_mut(), "\u{E8A5}", "Notepad".into(), sub)), items, |_| {});
                  fly::menu_closer(|_| {});
@@ -4046,7 +4049,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..767ec546b97d90e4fad41da135fd080c
              } else {
                  fly::toggle(if p == "wifi" { fly::Kind::Wifi } else { fly::Kind::Quick });
              }
-@@ -4905,6 +5384,7 @@ fn main() {
+@@ -4905,6 +5386,7 @@ fn main() {
          let (mut gtok, mut gin): (usize, GdiplusStartupInput) = (0, zeroed());
          gin.GdiplusVersion = 1;
          GdiplusStartup(&mut gtok, &gin, null_mut()); // anti-aliased shapes; fill() falls back to GDI if this failed
@@ -4177,3 +4180,19 @@ index b84443b7c62b32846bf17134d32f1ec3fa69fee5..51584f8a5c15bcc22103314cb53cfa48
              ]
          }
          6 => {
+diff --git a/plugins/topbar/src/thumbs.rs b/plugins/topbar/src/thumbs.rs
+index 4bc72430407abb26d1a8e28f331af24de406f864..f3df6ec7b5863d0cf5794eff552c25f7fcda521a 100644
+--- a/plugins/topbar/src/thumbs.rs
++++ b/plugins/topbar/src/thumbs.rs
+@@ -225,6 +225,11 @@ unsafe fn layout(pv: HWND, wins: Vec<HWND>, cx: i32) {
+     InvalidateRect(pv, null(), 0);
+ }
+ 
++/// The app button whose previews are open (NONE: none are).
++pub(crate) fn preview_of() -> i32 {
++    PV_BTN.get()
++}
++
+ pub(crate) unsafe fn hide_preview() {
+     let pv = PVWND.get();
+     if pv.is_null() || IsWindowVisible(pv) == 0 {
