@@ -1747,10 +1747,10 @@ index c645e8a56a10a3abbadb6555025c36fd83bb5c9a..c37dc25dcb5bd95e93d2dc1488ed468a
                          return 0;
                      }
 diff --git a/plugins/topbar/src/island.rs b/plugins/topbar/src/island.rs
-index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437aa01f356 100644
+index 9dcd3498354cd49713a95965c7168768317a1a48..45483380301e6588a7ecb8320ac104ad897eeb66 100644
 --- a/plugins/topbar/src/island.rs
 +++ b/plugins/topbar/src/island.rs
-@@ -1,41 +1,81 @@
+@@ -1,41 +1,83 @@
 -//! topbar: the Dynamic Island, a pill (or a notch hanging from the top edge) in the middle of the top of the
 -//! primary screen. Three sizes, animated with a spring between them:
 -//!   - slim:     a thin line, when "fold into a thin line" is on and nothing plays, or after a right click;
@@ -1785,6 +1785,8 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
 +const POLL_REST_MS: u64 = 6000; // a closed one only as a net under those events: each read costs some 10 ms of processor
 +const DWELL_MS: u64 = 240; // the pointer rests on the edge this long before the island opens: passing by does nothing
 +const GRACE_MS: u64 = 220; // and may leave an open island this long without closing it
++const IDLE_MS: u64 = 5000; // a pointer that lies still on the open island this long closes it: a player hides the pointer where it was left
++const PIN_MS: u64 = 10_000; // a click keeps it open this long after the pointer last moved on it, or left
  const WM_MEDIA: u32 = WM_APP + 41; // a media event came in: show it now
 +const WM_KEYS: u32 = WM_APP + 42; // from the keyboard hook: wp 0 = a volume key, 1 = Caps Lock went down
 +const WM_CAPS: u32 = WM_APP + 43; // Caps Lock after that key: wp 1 = on
@@ -1849,7 +1851,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
  struct State {
      hwnd: HWND,
      // the animated shape: current and velocity of width and height, logical px
-@@ -43,27 +83,52 @@ struct State {
+@@ -43,27 +85,54 @@ struct State {
      h: f32,
      vw: f32,
      vh: f32,
@@ -1863,10 +1865,12 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
 -    phase: f32,        // the equalizer's animation clock
 +    alpha: f32,       // the line at rest is dim, the rest opaque; 0 = off, hidden, or a fullscreen app
 +    hover: bool,      // the pointer opened it (after resting on the edge) and is still there
-+    pinned: bool,     // a click keeps it open
-+    block: bool,      // a right click closed it: it stays closed until the pointer has left
++    pinned: bool,     // a click keeps it open, for PIN_MS
++    block: bool,      // a right click or a still pointer closed it: it stays closed until the pointer has left
 +    enter: u64,       // when the pointer came into the island's zone (0: it is not there)
 +    left: u64,        // when it left
++    pt: (i32, i32),   // where the pointer was last seen on the island
++    moved: u64,       // and when it last moved there
 +    hot: Option<Btn>, // the button under the pointer
 +    hud: Option<Hud>,
 +    track: String, // the last title seen, to notice a new one
@@ -1894,7 +1898,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
      static ST: RefCell<State> = const { RefCell::new(State {
 -        hwnd: null_mut(), w: 0.0, h: 0.0, vw: 0.0, vh: 0.0, alpha: 0.0, hover: false, pinned: false, folded: false,
 -        peek_until: 0, hot: -1, track: String::new(), phase: 0.0, shown: false, last_frame: 0, last_poll: 0,
-+        hwnd: null_mut(), w: 0.0, h: 0.0, vw: 0.0, vh: 0.0, alpha: 0.0, hover: false, pinned: false, block: false, enter: 0, left: 0,
++        hwnd: null_mut(), w: 0.0, h: 0.0, vw: 0.0, vh: 0.0, alpha: 0.0, hover: false, pinned: false, block: false, enter: 0, left: 0, pt: (0, 0), moved: 0,
 +        hot: None, hud: None, track: String::new(), phase: 0.0, shown: false, through: true, dirty: false, last_frame: 0, last_draw: 0,
 +        last_poll: 0, last_watch: 0, last_top: 0, burst: 0, timer_end: 0, vol: None, out: String::new(), ac: None, bright: None,
 +        no_lcd: false, last_bright: 0,
@@ -1913,7 +1917,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
  
  fn on() -> bool {
      crate::opt(Opt::Island) != 0
-@@ -71,8 +136,13 @@ fn on() -> bool {
+@@ -71,8 +140,13 @@ fn on() -> bool {
  fn notch() -> bool {
      crate::opt(Opt::IslandNotch) != 0
  }
@@ -1929,13 +1933,31 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
  }
  fn media() -> Option<crate::quick::Media> {
      crate::quick::MEDIA.lock().ok().and_then(|m| m.clone())
-@@ -96,26 +166,36 @@ unsafe fn fullscreen_app() -> bool {
+@@ -85,6 +159,11 @@ fn now() -> u64 {
+ /// Not the bar's own rule: a maximized app must never hide the island.
+ /// Asked at most twice a second (it is not free, and every animation frame wants it).
+ unsafe fn fullscreen_app() -> bool {
++    // the bar's own look at the window in front comes first: Windows' answer below needs Explorer's taskbar, which is
++    // not there under WinRust (it then says nothing at all, and the island stood over videos and games)
++    if FULLSCREEN.load(Relaxed) {
++        return true;
++    }
+     thread_local! { static FS: Cell<(u64, bool)> = const { Cell::new((0, false)) }; }
+     let (at, v) = FS.get();
+     if now().saturating_sub(at) < 500 {
+@@ -96,26 +175,42 @@ unsafe fn fullscreen_app() -> bool {
      v
  }
  
 -/// Which size the island wants now. Pure, so the rules have tests.
 -pub(crate) fn target(hover: bool, pinned: bool, folded: bool, peek: bool, slim_ok: bool, playing: bool) -> Size {
 -    if hover || pinned || peek {
++/// Does the open island stay open? `over`: the pointer is on it; `quiet`: ms since the pointer last moved there, or
++/// since it left; `pinned`: a click asked to keep it. Nothing keeps it open for good.
++pub(crate) fn stays_open(over: bool, quiet: u64, pinned: bool) -> bool {
++    quiet < if pinned { PIN_MS } else if over { IDLE_MS } else { GRACE_MS }
++}
++
 +/// Which size the island wants now. Pure, so the rules have tests. `open`: the pointer opened it or a click keeps it
 +/// open; `hud`: it has a change to show; `rest`: the setting (rest_mode); `covered`: a maximized window is under it.
 +pub(crate) fn target(open: bool, hud: bool, rest: u32, timer: bool, covered: bool) -> Size {
@@ -1976,18 +1998,13 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
  }
  
  /// One step of a critically-damped-ish spring toward `to` (Apple's island overshoots a touch: so does this).
-@@ -134,26 +214,57 @@ pub(crate) fn spring(mut x: f32, mut v: f32, to: f32, dt: f32) -> (f32, f32) {
+@@ -134,26 +229,57 @@ pub(crate) fn spring(mut x: f32, mut v: f32, to: f32, dt: f32) -> (f32, f32) {
  
  /// The window's top-left y in screen px: under a bar at the top, else at the screen edge (a notch touches it).
  unsafe fn top_y() -> i32 {
 -    let base = if at_top() { bar_h() } else { 0 };
 -    base + if notch() { 0 } else { sc(TOP_GAP as i32) }
 +    edge_y() + if notch() { 0 } else { sc(TOP_GAP as i32) }
-+}
-+
-+/// The y the island's zone starts at: the screen's top edge, or the lower edge of a bar that is there.
-+unsafe fn edge_y() -> i32 {
-+    if at_top() { bar_h() } else { 0 }
  }
  
 -/// Media buttons in the expanded island (previous, play / pause, next), centred in the bottom row, in window px.
@@ -1995,6 +2012,11 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
 -    let (cx, cy) = (w / 2, h - sc(38));
 -    let sq = |x: i32, d: i32| RECT { left: x - d / 2, top: cy - d / 2, right: x - d / 2 + d, bottom: cy - d / 2 + d };
 -    [sq(cx - sc(50), sc(32)), sq(cx, sc(40)), sq(cx + sc(50), sc(32))]
++/// The y the island's zone starts at: the screen's top edge, or the lower edge of a bar that is there.
++unsafe fn edge_y() -> i32 {
++    if at_top() { bar_h() } else { 0 }
++}
++
 +/// The open island's buttons, in window px. With a player: its position line and previous, play / pause, next at the
 +/// left of the bottom row. Always: mute, the next sound output, a screenshot and the timer (wider while it runs: it
 +/// shows the time left) at the right, in the bottom row with a player and beside the clock without one.
@@ -2043,7 +2065,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
  /// Creates the window once (on the bar's thread) and shows or hides it for the setting. Safe to call any time.
  pub(crate) unsafe fn update() {
      if ST.with_borrow(|s| s.hwnd.is_null()) {
-@@ -162,23 +273,25 @@ pub(crate) unsafe fn update() {
+@@ -162,23 +288,25 @@ pub(crate) unsafe fn update() {
          }
          let hi = GetModuleHandleW(null());
          let class = wide(CLASS);
@@ -2076,7 +2098,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
      SetTimer(h, TIMER, FRAME_MS, None); // step() fades it in or out and slows the timer when it rests
  }
  
-@@ -252,29 +365,171 @@ fn watch_media() {
+@@ -252,29 +380,171 @@ fn watch_media() {
      });
  }
  
@@ -2259,7 +2281,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
          if (s.alpha - ta).abs() < 0.01 {
              s.alpha = ta;
          }
-@@ -285,9 +540,17 @@ unsafe fn step() -> bool {
+@@ -285,9 +555,17 @@ unsafe fn step() -> bool {
          if settled {
              (s.w, s.h, s.vw, s.vh) = (tw, th, 0.0, 0.0);
          }
@@ -2280,7 +2302,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
      });
      let alpha = ST.with_borrow(|s| s.alpha);
      if alpha <= 0.0 {
-@@ -297,13 +560,22 @@ unsafe fn step() -> bool {
+@@ -297,13 +575,22 @@ unsafe fn step() -> bool {
          }
          return moving;
      }
@@ -2305,7 +2327,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
      let (w, h) = (sc(lw.round() as i32).max(2), sc(lh.round() as i32).max(2));
      let sx = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
      let sy = top_y();
-@@ -324,94 +596,168 @@ unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>) {
+@@ -324,94 +611,168 @@ unsafe fn render(hwnd: HWND, m: Option<&crate::quick::Media>) {
  
      // 1. the mask: the pill (or the notch, its top corners square under the screen edge) in white, anti-aliased
      px.fill(0);
@@ -2410,24 +2432,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
 +                            let bat_c = if ac { rgb(48, 209, 88) } else if pct <= 15 { rgb(255, 69, 58) } else { dim };
 +                            battery(dc, RECT { left: w - sc(100), top: cy - sc(10), right: w - sc(16), bottom: cy + sc(10) }, pct, ac, bat_c, dim, &fonts);
 +                        }
-                     }
--                    // bottom row: time | previous, play / pause, next | battery
--                    let cy = h - sc(38);
--                    text(dc, &time, RECT { left: sc(22), top: cy - sc(10), right: w / 2 - sc(70), bottom: cy + sc(10) }, dim, DT_LEFT);
--                    let btn = media_buttons(w, h);
--                    if has_controls(h) {
--                        SelectObject(dc, fonts.glyph);
--                        for (i, r) in btn.iter().enumerate() {
--                            let d = (r.bottom - r.top) as f32;
--                            if i == 1 {
--                                round_fill(dc, *r, if hot == 1 { mix(accent, white, 0.15) } else { accent }, d);
--                                text(dc, if m.playing { "\u{E769}" } else { "\u{E768}" }, *r, on_accent(), DT_CENTER);
--                            } else {
--                                if hot == i as i32 {
--                                    round_fill(dc, *r, p.hover, d);
--                                }
--                                text(dc, if i == 0 { "\u{E892}" } else { "\u{E893}" }, *r, white, DT_CENTER);
--                            }
++                    }
 +                }
 +            }
 +        }
@@ -2448,7 +2453,24 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
 +                    Btn::Play => {
 +                        round_fill(dc, *r, if is_hot { mix(accent, white, 0.15) } else { accent }, d);
 +                        text(dc, if m.is_some_and(|m| m.playing) { "\u{E769}" } else { "\u{E768}" }, *r, on_accent(), DT_CENTER);
-+                    }
+                     }
+-                    // bottom row: time | previous, play / pause, next | battery
+-                    let cy = h - sc(38);
+-                    text(dc, &time, RECT { left: sc(22), top: cy - sc(10), right: w / 2 - sc(70), bottom: cy + sc(10) }, dim, DT_LEFT);
+-                    let btn = media_buttons(w, h);
+-                    if has_controls(h) {
+-                        SelectObject(dc, fonts.glyph);
+-                        for (i, r) in btn.iter().enumerate() {
+-                            let d = (r.bottom - r.top) as f32;
+-                            if i == 1 {
+-                                round_fill(dc, *r, if hot == 1 { mix(accent, white, 0.15) } else { accent }, d);
+-                                text(dc, if m.playing { "\u{E769}" } else { "\u{E768}" }, *r, on_accent(), DT_CENTER);
+-                            } else {
+-                                if hot == i as i32 {
+-                                    round_fill(dc, *r, p.hover, d);
+-                                }
+-                                text(dc, if i == 0 { "\u{E892}" } else { "\u{E893}" }, *r, white, DT_CENTER);
+-                            }
 +                    Btn::Prev | Btn::Next => {
 +                        if is_hot {
 +                            round_fill(dc, *r, wash(0.16), d);
@@ -2535,7 +2557,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
      for (p, &c) in px.iter_mut().zip(mask.iter()) {
          let a = c as u32 * a_all / 255;
          let (r, g, b) = ((*p >> 16 & 255) * a / 255, (*p >> 8 & 255) * a / 255, (*p & 255) * a / 255);
-@@ -537,55 +883,130 @@ unsafe fn island_fonts() -> Fonts {
+@@ -537,55 +898,148 @@ unsafe fn island_fonts() -> Fonts {
              // always the system sans (Segoe UI Variable / Segoe UI): the island looks modern in every style, colours still follow it
              let (face, gface) = (wide(winrust_common::style::sans_face()), wide(winrust_common::style::icon_face()));
              let font = |f: &[u16], px: i32, wt: i32| CreateFontW(-sc(px), 0, 0, 0, wt, 0, 0, 0, 1, 0, 0, 5, 0, f.as_ptr());
@@ -2620,12 +2642,22 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
 +            // a pressed button is a drag (a window carried to the top edge) or a click meant for what is under the line
 +            // (a click on the open island never gets here as one: it is open already)
 +            let pressed = GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0;
++            let mut pt: POINT = zeroed();
++            GetCursorPos(&mut pt);
 +            let (changed, waiting, open) = ST.with_borrow_mut(|s| {
++                if fs {
++                    // a game or a video has the screen: shut, and not open again when it ends
++                    (s.hover, s.pinned, s.hud) = (false, false, None);
+                 }
 +                match over {
 +                    Some(_) => {
 +                        s.left = 0;
 +                        if s.enter == 0 {
 +                            s.enter = t; // the rest starts
++                            s.moved = t;
++                        }
++                        if s.pt != (pt.x, pt.y) {
++                            (s.pt, s.moved) = ((pt.x, pt.y), t);
 +                        }
 +                        if pressed && !s.hover && !s.pinned {
 +                            s.block = true; // that click was for the tab or title bar under the line: not until the pointer has left
@@ -2637,9 +2669,17 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
 +                            s.left = t;
 +                        }
 +                    }
-                 }
++                }
++                let quiet = t.saturating_sub(if over.is_some() { s.moved } else { s.left });
++                if s.pinned && !stays_open(over.is_some(), quiet, true) {
++                    s.pinned = false;
++                }
 +                let hover = if s.hover {
-+                    !s.block && (over.is_some() || t.saturating_sub(s.left) < GRACE_MS)
++                    let stays = !s.block && stays_open(over.is_some(), quiet, s.pinned && over.is_some());
++                    if !stays && over.is_some() {
++                        s.block = true; // closed under a pointer that lies there: not again until it has left
++                    }
++                    stays
 +                } else {
 +                    over.is_some() && !s.block && !pressed && t.saturating_sub(s.enter) >= DWELL_MS
 +                };
@@ -2690,7 +2730,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
                  ST.with_borrow_mut(|s| s.last_poll = t);
                  poll_media();
              }
-@@ -596,43 +1017,85 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
+@@ -596,43 +1050,85 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRE
              }
              0
          }
@@ -2765,7 +2805,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
                  }),
 +                None => ST.with_borrow_mut(|s| s.pinned = !s.pinned),
              }
-+            ST.with_borrow_mut(|s| s.dirty = true);
++            ST.with_borrow_mut(|s| (s.dirty, s.moved) = (true, now())); // a click is the pointer at work, like a move
              SetTimer(h, TIMER, FRAME_MS, None);
              0
          }
@@ -2794,7 +2834,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
          _ => DefWindowProcW(h, msg, wp, lp),
      }
  }
-@@ -658,21 +1121,28 @@ mod tests {
+@@ -658,21 +1154,39 @@ mod tests {
      use super::*;
  
      #[test]
@@ -2829,12 +2869,23 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..41405a512d8250e1d4be05fc5422b437
 +    }
 +
 +    #[test]
++    fn nothing_keeps_it_open_for_good() {
++        assert!(stays_open(true, 1000, false)); // the pointer is at work on it
++        assert!(!stays_open(true, IDLE_MS, false)); // the pointer was left lying on it
++        assert!(stays_open(false, 100, false) && !stays_open(false, GRACE_MS, false)); // the pointer left
++        for over in [false, true] {
++            assert!(stays_open(over, IDLE_MS, true)); // a click keeps it longer
++            assert!(!stays_open(over, PIN_MS, true)); // but not for good
++        }
++    }
++
++    #[test]
 +    fn the_line_at_rest_is_tiny() {
 +        assert!(NUB.0 <= 40.0 && NUB.1 <= 4.0 && NUB_ALPHA <= 0.5);
      }
  
      #[test]
-@@ -688,10 +1158,24 @@ mod tests {
+@@ -688,10 +1202,24 @@ mod tests {
      }
  
      #[test]
@@ -3966,7 +4017,7 @@ index b494bd0a12d4ab227e22954de9143cecc14c2138..e3c7c12381a1b1011a6ced099414f88a
          // (the injected events are skipped below, so these two are taken before that check)
          if !EXPLORER_UP.load(Relaxed) {
 diff --git a/plugins/topbar/src/settings.rs b/plugins/topbar/src/settings.rs
-index b84443b7c62b32846bf17134d32f1ec3fa69fee5..a936f8e762603638bee5f45a0df1a5611d9b295e 100644
+index b84443b7c62b32846bf17134d32f1ec3fa69fee5..26da69c8ff2db26d942301f7c4ac7dcfbad1ea3d 100644
 --- a/plugins/topbar/src/settings.rs
 +++ b/plugins/topbar/src/settings.rs
 @@ -117,6 +117,7 @@ pub(crate) fn style_name(s: i18n::style::Style) -> &'static str {
@@ -4011,7 +4062,7 @@ index b84443b7c62b32846bf17134d32f1ec3fa69fee5..a936f8e762603638bee5f45a0df1a561
                      island::update();
                  }),
 -                Row::new(t!("Наведите, чтобы раскрыть; клик закрепляет, правый клик сворачивает", "Hover to open it; a click keeps it open, a right click folds it", ja: "ポインターで展開、クリックで固定、右クリックでたたむ", pt: "Passe o mouse para abrir; um clique fixa, o botão direito recolhe", zh: "悬停展开；单击保持展开，右键收起"), Kind::Head, |_| {}),
-+                Row::new(t!("Задержите указатель у верхнего края экрана, чтобы раскрыть; клик закрепляет, правый клик закрывает", "Rest the pointer on the top edge of the screen to open it; a click keeps it open, a right click closes it"), Kind::Head, |_| {}),
++                Row::new(t!("Задержите указатель у верхнего края экрана, чтобы раскрыть; клик удерживает его на десять секунд, правый клик закрывает; над полноэкранным приложением его нет", "Rest the pointer on the top edge of the screen to open it; a click keeps it open for ten seconds, a right click closes it; it stays away over a full-screen app"), Kind::Head, |_| {}),
              ]
          }
          6 => {

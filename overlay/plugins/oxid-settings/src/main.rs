@@ -365,9 +365,9 @@ impl App for Glass {
                             ui.add(Segmented::new(&mut float, &["Notch", "Hides", "Stays"]).width(270.0));
                         });
                         ui.caption(match float {
-                            0 => "The dock lies down into a small notch with the running apps and the time. It stands up when the pointer reaches the bottom edge of the screen.",
-                            1 => "The dock slides away and comes back when the pointer reaches the bottom edge of the screen.",
-                            _ => "The dock stays on top of the app.",
+                            0 => "The dock folds into a small notch on the bottom edge with the running apps and the clock. It stands up when you point at it.",
+                            1 => "The dock hides completely until the pointer reaches the bottom edge of the screen.",
+                            _ => "The dock stays visible over full-screen apps.",
                         });
                         for (exe, name) in &offer {
                             ui.separator();

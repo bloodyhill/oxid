@@ -479,7 +479,7 @@ pub(crate) unsafe fn forget_icons() {
 }
 
 /// A GDI+ canvas over `dc`, smoothing on.
-unsafe fn canvas(dc: HDC) -> *mut GpGraphics {
+pub(crate) unsafe fn canvas(dc: HDC) -> *mut GpGraphics {
     let mut g: *mut GpGraphics = null_mut();
     if GdipCreateFromHDC(dc, &mut g) != 0 {
         return null_mut();

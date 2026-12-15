@@ -245,6 +245,31 @@ unsafe fn grab(r: Area) -> Vec<u32> {
     px
 }
 
+static ASIDE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// A window no glass sees behind itself (the dock's notch: the dock stands up over it, and would keep its icons as
+/// smudges in its glass).
+pub(crate) fn aside(hwnd: HWND) {
+    ASIDE.store(hwnd as isize, Relaxed);
+}
+
+/// Copies the screen for the glass of `hwnd` (`shown`: it is on screen, and is left out), without the window set aside.
+unsafe fn grab_for(hwnd: HWND, shown: bool, r: Area) -> Vec<u32> {
+    let aside = ASIDE.load(Relaxed) as HWND;
+    let out = !aside.is_null() && aside != hwnd && IsWindowVisible(aside) != 0;
+    if out {
+        SetWindowDisplayAffinity(aside, 0x11);
+        if !shown {
+            windows_sys::Win32::Graphics::Dwm::DwmFlush();
+        }
+    }
+    let px = if shown { grab_behind(hwnd, r) } else { grab(r) };
+    if out {
+        SetWindowDisplayAffinity(aside, 0);
+    }
+    px
+}
+
 /// Copies the screen behind a window that is on screen: the window is left out of screen copies
 /// (WDA_EXCLUDEFROMCAPTURE) for just this copy, so screenshots and screen sharing still show it.
 unsafe fn grab_behind(hwnd: HWND, r: Area) -> Vec<u32> {
@@ -363,7 +388,7 @@ pub(crate) unsafe fn base(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i3
         });
         if !have {
             let t0 = std::time::Instant::now();
-            let px = if shown { grab_behind(hwnd, want) } else { grab(want) };
+            let px = grab_for(hwnd, shown, want);
             trace(if shown { "capture-behind" } else { "capture" }, t0, want.right - want.left, want.bottom - want.top);
             CACHE.with_borrow_mut(|c| {
                 if c.len() > 12 {
@@ -468,14 +493,13 @@ pub(crate) unsafe fn base(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i3
     });
 }
 
-/// Shows the frame painted over `base`: GDI leaves alpha at 0 where it drew, so the solid part of each row is made
-/// opaque again and the soft corners are put back as they were cut.
-pub(crate) unsafe fn present(hwnd: HWND, dc: HDC, bits: *mut u32, w: i32, h: i32) {
+/// The alpha of a frame painted over `base` put right (see `present`, which also shows it): for a window that shows
+/// its frame itself (the dock's notch, which adds its feet and fades).
+pub(crate) unsafe fn finish(hwnd: HWND, bits: *mut u32, w: i32, h: i32) {
     if bits.is_null() || w <= 0 || h <= 0 {
         return;
     }
     GdiFlush();
-    let t0 = std::time::Instant::now();
     let frame = std::slice::from_raw_parts_mut(bits, (w * h) as usize);
     CACHE.with_borrow_mut(|c| {
         let e = c.entry(hwnd as isize).or_default();
@@ -495,6 +519,17 @@ pub(crate) unsafe fn present(hwnd: HWND, dc: HDC, bits: *mut u32, w: i32, h: i32
         }
         e.shown = true;
     });
+}
+
+/// Shows the frame painted over `base`: GDI leaves alpha at 0 where it drew, so the solid part of each row is made
+/// opaque again and the soft corners are put back as they were cut.
+pub(crate) unsafe fn present(hwnd: HWND, dc: HDC, bits: *mut u32, w: i32, h: i32) {
+    if bits.is_null() || w <= 0 || h <= 0 {
+        return;
+    }
+    let t0 = std::time::Instant::now();
+    finish(hwnd, bits, w, h);
+    let frame = std::slice::from_raw_parts_mut(bits, (w * h) as usize);
     // the dock that lies down and stands up keeps its frame, to lean it without painting again
     let lean = TILT.with_borrow_mut(|t| {
         if t.hwnd != hwnd as isize {

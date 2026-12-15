@@ -34,9 +34,9 @@ own. Everything WinRust's bar does still works.
 - **Full screen your way.** Maximized apps either stop above the dock or take the whole screen, and you choose the
   opposite for single apps. Over a full-screen app the dock gets out of the way and comes back the moment the pointer
   touches the bottom edge, or stays.
-- **A notch where the dock was.** Over a full-screen app the dock lies down into a small tray at the bottom edge:
-  the icons of the apps that run, a dot under the one in front, and the time. Clicks pass through it. Point at it
-  and the dock stands up. Or have the dock slide away and leave nothing, as before (Oxid settings, Dock).
+- **A notch where the dock was.** Over a full-screen app the dock folds into a miniature of itself on the bottom
+  edge, in the same glass: the icons of the apps that run, a dot under the one in front, and the time. Clicks pass
+  through it. Point at it and the dock stands up. Or have the dock hide completely, as before (Oxid settings, Dock).
 - **Start with quick access.** Pinned apps as tiles over the list, six a row: two rows unless you set one to four,
   and more pins than the rows hold add a row. The apps you open most fill up the rest. Lock, sleep, hibernate,
   restart and shut down are at the foot.
@@ -48,6 +48,7 @@ own. Everything WinRust's bar does still works.
   itself for a moment when something changes: the volume, the brightness, Caps Lock, the sound output, the
   charger, a new track, a reminder. Rest the pointer on the top edge and it opens: the track with its position
   and controls, or the time and date, and buttons for mute, the next sound output, a screenshot and a timer.
+  It closes when the pointer leaves or lies still for five seconds, and it stays away over a full-screen app.
 - **Show the desktop** with a click in the empty bottom right corner. Click again and your windows are back.
 - **Real names and icons.** Store apps show their own logo and the name they have in the Start menu.
 - **Shortcuts** (the "Oxid shortcuts" mod): `Win+Alt+N` next window of the app in front, `Win+Alt+H` hide the
