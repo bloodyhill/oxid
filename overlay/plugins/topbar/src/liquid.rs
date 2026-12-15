@@ -495,6 +495,21 @@ pub(crate) unsafe fn present(hwnd: HWND, dc: HDC, bits: *mut u32, w: i32, h: i32
         }
         e.shown = true;
     });
+    // the dock that lies down and stands up keeps its frame, to lean it without painting again
+    let lean = TILT.with_borrow_mut(|t| {
+        if t.hwnd != hwnd as isize {
+            return 0.0;
+        }
+        t.frame.clear();
+        t.frame.extend_from_slice(frame);
+        (t.w, t.h) = (w, h);
+        t.k
+    });
+    if lean > 0.0 {
+        show_tilted(hwnd);
+        trace("present", t0, w, h);
+        return;
+    }
     let mut wr: RECT = std::mem::zeroed();
     GetWindowRect(hwnd, &mut wr);
     let size = SIZE { cx: w, cy: h };
@@ -503,6 +518,87 @@ pub(crate) unsafe fn present(hwnd: HWND, dc: HDC, bits: *mut u32, w: i32, h: i32
     let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
     UpdateLayeredWindow(hwnd, null_mut(), &dst, &size, dc, &src, 0, &blend, ULW_ALPHA);
     trace("present", t0, w, h);
+}
+
+struct Tilt {
+    hwnd: isize,
+    k: f32, // 0 = it stands, 1 = it lies flat
+    frame: Vec<u32>,
+    w: i32,
+    h: i32,
+}
+
+thread_local! {
+    static TILT: RefCell<Tilt> = const { RefCell::new(Tilt { hwnd: 0, k: 0.0, frame: Vec::new(), w: 0, h: 0 }) };
+}
+
+/// The dock lies down (`k` towards 1) or stands up (towards 0), turning on its lower edge. The frame on screen is
+/// shown again leaning that far, without a paint; frames painted meanwhile lean as well. One window at a time.
+pub(crate) unsafe fn tilt(hwnd: HWND, k: f32) {
+    let again = TILT.with_borrow_mut(|t| {
+        let k = k.clamp(0.0, 1.0);
+        let changed = t.hwnd == hwnd as isize && (t.k - k).abs() > 0.0005;
+        if t.hwnd != hwnd as isize {
+            t.frame.clear();
+        }
+        (t.hwnd, t.k) = (hwnd as isize, k);
+        changed && !t.frame.is_empty()
+    });
+    if again {
+        show_tilted(hwnd);
+    }
+}
+
+/// The kept frame as it looks turned back on its lower edge: shorter, its far (upper) edge a little narrower, and
+/// fading as it comes to lie flat. Two rows of the frame go into one where it is squeezed, so icons do not flicker.
+unsafe fn show_tilted(hwnd: HWND) {
+    TILT.with_borrow(|t| {
+        let (w, h) = (t.w, t.h);
+        if w <= 0 || h <= 0 || t.frame.len() != (w * h) as usize {
+            return;
+        }
+        let screen = GetDC(null_mut());
+        let dc = CreateCompatibleDC(screen);
+        let mut bi: BITMAPINFO = std::mem::zeroed();
+        bi.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+        let mut bits: *mut std::ffi::c_void = null_mut();
+        let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if !bmp.is_null() && !bits.is_null() {
+            let old = SelectObject(dc, bmp);
+            let out = std::slice::from_raw_parts_mut(bits as *mut u32, (w * h) as usize);
+            out.fill(0);
+            // flat it is as tall as the notch that takes its place; the height goes evenly, so it moves from the start
+            let hk = ((h as f32 * (1.0 - 0.62 * t.k)).round() as i32).clamp(1, h);
+            let narrow = 0.06 * t.k;
+            let fade = ((1.0 - crate::smooth(0.3, 1.0, t.k)) * 256.0) as u32;
+            let (cx, step) = (w as f32 / 2.0, h as f32 / hk as f32);
+            for oy in 0..hk {
+                let far = 1.0 - (oy as f32 + 0.5) / hk as f32; // 1 at the upper edge
+                let sy = ((oy as f32 * step) as i32).clamp(0, h - 1);
+                let sy2 = ((oy as f32 * step + step / 2.0) as i32).clamp(0, h - 1);
+                let (a, b) = (&t.frame[(sy * w) as usize..][..w as usize], &t.frame[(sy2 * w) as usize..][..w as usize]);
+                let scale = 1.0 - narrow * far;
+                let (x0, x1) = ((cx - cx * scale).ceil() as i32, (cx + cx * scale).floor() as i32);
+                let row = &mut out[((h - hk + oy) * w) as usize..][..w as usize];
+                let mut fx = cx + (x0 as f32 + 0.5 - cx) / scale;
+                for o in &mut row[x0.max(0) as usize..x1.min(w) as usize] {
+                    let i = (fx as i32).clamp(0, w - 1) as usize;
+                    fx += 1.0 / scale;
+                    let p = ((a[i] >> 1) & 0x7F7F_7F7F) + ((b[i] >> 1) & 0x7F7F_7F7F);
+                    *o = ((p & 0x00FF_00FF) * fade >> 8 & 0x00FF_00FF) | ((p >> 8 & 0x00FF_00FF) * fade & 0xFF00_FF00);
+                }
+            }
+            let mut wr: RECT = std::mem::zeroed();
+            GetWindowRect(hwnd, &mut wr);
+            let (size, src, dst) = (SIZE { cx: w, cy: h }, POINT { x: 0, y: 0 }, POINT { x: wr.left, y: wr.top });
+            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+            UpdateLayeredWindow(hwnd, null_mut(), &dst, &size, dc, &src, 0, &blend, ULW_ALPHA);
+            SelectObject(dc, old);
+            DeleteObject(bmp);
+        }
+        DeleteDC(dc);
+        ReleaseDC(null_mut(), screen);
+    });
 }
 
 /// Makes a window ready for `present`: layered (reset, so an earlier SetLayeredWindowAttributes does not block

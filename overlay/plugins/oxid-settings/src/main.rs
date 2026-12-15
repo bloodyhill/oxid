@@ -113,7 +113,7 @@ impl Glass {
             appearance: (cfg.appearance as usize).min(2),
             search: [0, 2, 1][(cfg.search as usize).min(2)], // shown as Off, Icon, Pill
             fill: cfg.fill as usize,
-            float: cfg.float as usize,
+            float: if cfg.float { 2 } else if cfg.shelf { 0 } else { 1 }, // shown as Notch, Hides, Stays
             apps: st::dock_apps(),
             seen: st::dock_seen(),
             frame: 0,
@@ -136,7 +136,8 @@ impl Glass {
         self.cfg.appearance = self.appearance as u8;
         self.cfg.search = [0, 2, 1][self.search.min(2)];
         self.cfg.fill = self.fill == 1;
-        self.cfg.float = self.float == 1;
+        self.cfg.float = self.float == 2;
+        self.cfg.shelf = self.float != 1;
         self.cfg.round = (self.round * 100.0).round() as u8;
         self.cfg.font = self.font as u8;
         if let Some(p) = st::glass_file() {
@@ -361,9 +362,13 @@ impl App for Glass {
                         ui.caption(if fill == 1 { "Maximized apps take the whole screen. The apps switched on below keep the dock under them instead." } else { "Maximized apps stop above the dock. The apps switched on below take the whole screen instead." });
                         ui.separator();
                         SettingsRow::new("Dock over a full-screen app").icon(Icon::Eye, Color::TEAL).show(ui, |ui| {
-                            ui.add(Segmented::new(&mut float, &["Slides away", "Stays"]).width(220.0));
+                            ui.add(Segmented::new(&mut float, &["Notch", "Hides", "Stays"]).width(270.0));
                         });
-                        ui.caption("Slides away: the dock comes back when the pointer reaches the bottom edge of the screen.");
+                        ui.caption(match float {
+                            0 => "The dock lies down into a small notch with the running apps and the time. It stands up when the pointer reaches the bottom edge of the screen.",
+                            1 => "The dock slides away and comes back when the pointer reaches the bottom edge of the screen.",
+                            _ => "The dock stays on top of the app.",
+                        });
                         for (exe, name) in &offer {
                             ui.separator();
                             let mut on = apps.contains(exe);

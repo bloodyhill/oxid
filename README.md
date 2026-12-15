@@ -32,8 +32,11 @@ own. Everything WinRust's bar does still works.
 - **A slim dock.** Start, search (a pill, just an icon, or nothing), Task View, your apps with a line under the
   running ones, the tray, a notification bell and the clock on one line.
 - **Full screen your way.** Maximized apps either stop above the dock or take the whole screen, and you choose the
-  opposite for single apps. Over a full-screen app the dock slides away and comes back the moment the pointer
+  opposite for single apps. Over a full-screen app the dock gets out of the way and comes back the moment the pointer
   touches the bottom edge, or stays.
+- **A notch where the dock was.** Over a full-screen app the dock lies down into a small tray at the bottom edge:
+  the icons of the apps that run, a dot under the one in front, and the time. Clicks pass through it. Point at it
+  and the dock stands up. Or have the dock slide away and leave nothing, as before (Oxid settings, Dock).
 - **Start with quick access.** Pinned apps as tiles over the list, six a row: two rows unless you set one to four,
   and more pins than the rows hold add a row. The apps you open most fill up the rest. Lock, sleep, hibernate,
   restart and shut down are at the foot.
