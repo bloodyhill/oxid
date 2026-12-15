@@ -37,7 +37,8 @@ own. Everything WinRust's bar does still works.
   and more pins than the rows hold add a row. The apps you open most fill up the rest. Lock, sleep, hibernate,
   restart and shut down are at the foot.
 - **A Control Center of the same glass.** Wi-Fi, Bluetooth, the hotspot and airplane mode with what they are set to,
-  five round switches under them, brightness and volume, the player, the battery. Drag any switch to any place.
+  five round switches under them, brightness and volume, the sound output with a list to switch it (a right-click
+  on the dock's speaker opens that list directly), the player, the battery. Drag any switch to any place.
 - **Show the desktop** with a click in the empty bottom right corner. Click again and your windows are back.
 - **Real names and icons.** Store apps show their own logo and the name they have in the Start menu.
 - **Shortcuts** (the "Oxid shortcuts" mod): `Win+Alt+N` next window of the app in front, `Win+Alt+H` hide the
@@ -48,7 +49,7 @@ own. Everything WinRust's bar does still works.
 ## Install
 
 You need Windows 10 or 11 (x64) and [WinRust](https://github.com/Lemxy/WinRust) installed with its bar. Oxid is built
-from WinRust 0.8.2.
+from WinRust 0.8.3.
 
 1. Download `oxid-…-windows-x64.zip` from [Releases](https://github.com/bloodyhill/oxid/releases/latest) and extract it.
 2. Double-click `install.cmd` and approve the administrator prompt.

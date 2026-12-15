@@ -12,6 +12,27 @@ use windows_sys::Win32::Graphics::GdiPlus::{
 const PIXEL_FORMAT_32BPP_ARGB: i32 = 0x0026_200A;
 
 thread_local! {
+    static SEEN: RefCell<HashMap<isize, u64>> = RefCell::new(HashMap::new()); // when each dock icon first showed
+}
+
+/// 0..1 over 260 ms after an icon first appears on the dock: a new window's icon pops in instead of snapping into place.
+unsafe fn appear(key: isize) -> f32 {
+    let now = now_ms();
+    let t0 = SEEN.with_borrow_mut(|m| {
+        if m.len() > 512 {
+            m.clear(); // closed windows are never pruned one by one; a clear only replays the pop-in
+        }
+        *m.entry(key).or_insert(now)
+    });
+    let t = now.saturating_sub(t0) as f32 / 260.0;
+    if t >= 1.0 {
+        return 1.0;
+    }
+    BUSY.set(true);
+    ease(t)
+}
+
+thread_local! {
     static BMPS: RefCell<HashMap<isize, (usize, Vec<u8>)>> = RefCell::new(HashMap::new()); // HICON -> GDI+ bitmap and its pixels
     static BOUNCE: RefCell<HashMap<isize, (u64, bool)>> = RefCell::new(HashMap::new()); // button key -> (since, attention)
     static NAMES: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new()); // exe -> product name
@@ -841,7 +862,7 @@ pub(crate) unsafe fn paint(dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
     wash(dc, grp, tg * 0.1 + press_t(WIFI_I).max(press_t(VOL_I)).max(press_t(BAT_I)) * 0.07, sc(8));
     let x = tb.left + sc(SYS_LANG);
     SelectObject(dc, f_small);
-    text(dc, &lang_name(), cell(tb.left, sc(SYS_LANG)), mix(ink, pal().dim, 0.3), DT_CENTER);
+    LANG_LABEL.with_borrow(|label| text(dc, label, cell(tb.left, sc(SYS_LANG)), mix(ink, pal().dim, 0.3), DT_CENTER));
     net_icon(dc, x + sc(SYS_WIFI) / 2, mid, icon_sc(16), f_glyph);
     SelectObject(dc, f_glyph);
     let (vol, muted) = VOL.get();

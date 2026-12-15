@@ -1,11 +1,11 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index f473649aa7d4145f6d6202ecce7348d31b4f4053..a7414b7f9309fe10a738cf3453272da2377e12da 100644
+index 0a96e76067ce9c10ac4036f1903d24cca095982b..dc9c60fec9a7a531a23c94a2b28123c731d28aec 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -48,11 +48,12 @@ members = [
-     "plugins/debloat",
+@@ -57,11 +57,12 @@ members = [
      "plugins/purge",
      "plugins/rust-settings",
+     "plugins/wintools",
 +    "plugins/oxid-settings",
      "tools/winrust-sign",
  ]
@@ -16,7 +16,7 @@ index f473649aa7d4145f6d6202ecce7348d31b4f4053..a7414b7f9309fe10a738cf3453272da2
  
  [profile.release]
  opt-level = "s"
-@@ -71,3 +72,9 @@ path = "src/install/explorer/dword_snapshot.rs"
+@@ -80,3 +81,9 @@ path = "src/install/explorer/dword_snapshot.rs"
  [[test]]
  name = "explorer-service-state"
  path = "src/install/explorer/service_state.rs"
@@ -82,25 +82,25 @@ index c5ae9353a4f247aa6e37590c6db8e2e6d3adf6b8..c3b1164bf01470b34979d37f4b00f056
      }
  }
 diff --git a/common/src/style.rs b/common/src/style.rs
-index a004dd22a69075d061927e28b1376c4bdbd7d067..9e453b0183c16c4111ba74e9e0eeaecd310fa481 100644
+index 0da775e290bdf0f8984f0e56f99ed7d6b945ebe7..d716e0a9bdd325d70b297d5f7ad25043f1a6e39c 100644
 --- a/common/src/style.rs
 +++ b/common/src/style.rs
-@@ -16,9 +16,10 @@ pub enum Style {
-     Ruby,     // deep ruby, a smooth glossy gradient
-     Win98,    // BETA: classic grey, navy accent, square corners, Tahoma
+@@ -21,9 +21,10 @@ pub enum Style {
      Win7,     // BETA: Aero-like glass blue
+     Win11Light,
+     Win11Dark,
 +    Mac,      // Oxid: a Liquid Glass dock hugging its icons, glass menus, Inter type
  }
  
--pub const ALL: [Style; 8] = [Style::Normal, Style::Terminal, Style::Dock, Style::Tiling, Style::Road, Style::Ruby, Style::Win98, Style::Win7];
-+pub const ALL: [Style; 9] = [Style::Normal, Style::Terminal, Style::Dock, Style::Tiling, Style::Road, Style::Ruby, Style::Win98, Style::Win7, Style::Mac];
+-pub const ALL: [Style; 10] = [Style::Normal, Style::Terminal, Style::Dock, Style::Tiling, Style::Road, Style::Ruby, Style::Win98, Style::Win7, Style::Win11Light, Style::Win11Dark];
++pub const ALL: [Style; 11] = [Style::Normal, Style::Terminal, Style::Dock, Style::Tiling, Style::Road, Style::Ruby, Style::Win98, Style::Win7, Style::Win11Light, Style::Win11Dark, Style::Mac];
  
  impl Style {
      pub fn name(self) -> &'static str {
-@@ -31,10 +32,14 @@ impl Style {
-             Style::Ruby => "ruby",
-             Style::Win98 => "win98",
+@@ -38,10 +39,14 @@ impl Style {
              Style::Win7 => "win7",
+             Style::Win11Light => "win11-light",
+             Style::Win11Dark => "win11-dark",
 +            Style::Mac => "oxid",
          }
      }
@@ -112,7 +112,7 @@ index a004dd22a69075d061927e28b1376c4bdbd7d067..9e453b0183c16c4111ba74e9e0eeaecd
          ALL.into_iter().find(|v| v.name().eq_ignore_ascii_case(s.trim())).unwrap_or(Style::Normal)
      }
      /// Square corners everywhere.
-@@ -46,12 +51,16 @@ impl Style {
+@@ -53,12 +58,16 @@ impl Style {
      pub fn beta(self) -> bool {
          matches!(self, Style::Win98 | Style::Win7)
      }
@@ -125,30 +125,30 @@ index a004dd22a69075d061927e28b1376c4bdbd7d067..9e453b0183c16c4111ba74e9e0eeaecd
      }
      /// Dark text on a light background.
      pub fn light(self) -> bool {
--        matches!(self, Style::Road | Style::Win98)
-+        matches!(self, Style::Road | Style::Win98) || (self == Style::Mac && mac_light())
+-        matches!(self, Style::Road | Style::Win98 | Style::Win11Light)
++        matches!(self, Style::Road | Style::Win98 | Style::Win11Light) || (self == Style::Mac && mac_light())
      }
  }
  
-@@ -271,7 +280,7 @@ pub const fn rgb(r: u8, g: u8, b: u8) -> u32 {
+@@ -362,7 +371,7 @@ pub const fn rgb(r: u8, g: u8, b: u8) -> u32 {
  }
  
  /// In the order of `ALL`. Neutral, low-contrast surfaces and one restrained accent (the look of macOS / modern fintech apps).
--pub const PALS: [Pal; 8] = [
-+pub const PALS: [Pal; 9] = [
+-pub const PALS: [Pal; 10] = [
++pub const PALS: [Pal; 11] = [
      // normal: graphite with the Apple system blue
      Pal { bg: rgb(22, 22, 24), line: rgb(46, 46, 50), hover: rgb(36, 36, 40), active: rgb(44, 44, 49), accent: rgb(10, 132, 255), text: rgb(245, 245, 247), dim: rgb(142, 142, 147) },
      // terminal: green on black
-@@ -288,6 +297,8 @@ pub const PALS: [Pal; 8] = [
-     Pal { bg: rgb(192, 192, 192), line: rgb(128, 128, 128), hover: rgb(212, 208, 200), active: rgb(160, 160, 160), accent: rgb(0, 0, 128), text: rgb(0, 0, 0), dim: rgb(64, 64, 64) },
-     // win7: Aero glass blue
-     Pal { bg: rgb(31, 58, 96), line: rgb(72, 108, 154), hover: rgb(58, 92, 138), active: rgb(74, 112, 160), accent: rgb(120, 190, 255), text: rgb(255, 255, 255), dim: rgb(176, 198, 226) },
+@@ -383,6 +392,8 @@ pub const PALS: [Pal; 10] = [
+     Pal { bg: rgb(243, 243, 243), line: rgb(229, 229, 229), hover: rgb(234, 234, 234), active: rgb(214, 214, 214), accent: rgb(0, 103, 192), text: rgb(26, 26, 26), dim: rgb(97, 97, 97) },
+     // Windows 11 dark: charcoal surfaces and the brighter dark-mode system accent
+     Pal { bg: rgb(32, 32, 32), line: rgb(59, 59, 59), hover: rgb(42, 42, 42), active: rgb(51, 51, 51), accent: rgb(96, 205, 255), text: rgb(255, 255, 255), dim: rgb(157, 157, 157) },
 +    // macos: dark vibrancy. Window graphite, separator grey, the system blue, label white and secondary label grey
 +    Pal { bg: rgb(30, 30, 32), line: rgb(62, 62, 66), hover: rgb(50, 50, 54), active: rgb(64, 64, 68), accent: rgb(10, 132, 255), text: rgb(242, 242, 247), dim: rgb(152, 152, 158) },
  ];
  
  /// Status colours shared by every style (Apple's dark-mode system green, yellow, red).
-@@ -296,7 +307,7 @@ pub const WARN: u32 = rgb(255, 214, 10);
+@@ -391,7 +402,7 @@ pub const WARN: u32 = rgb(255, 214, 10);
  pub const BAD: u32 = rgb(255, 69, 58);
  
  pub fn pal() -> &'static Pal {
@@ -157,7 +157,7 @@ index a004dd22a69075d061927e28b1376c4bdbd7d067..9e453b0183c16c4111ba74e9e0eeaecd
      let Some(o) = custom_colors() else { return base };
      // one leaked copy per (style, overrides): a handful at most, and pal() has to hand out a reference
      static CACHE: std::sync::Mutex<Vec<(usize, [u32; 7], &'static Pal)>> = std::sync::Mutex::new(Vec::new());
-@@ -329,6 +340,159 @@ fn custom_pal(base: &Pal, o: [u32; 7]) -> Pal {
+@@ -424,6 +435,159 @@ fn custom_pal(base: &Pal, o: [u32; 7]) -> Pal {
  }
  
  /// Names of the colours the user can set, in the order of `Pal`'s fields (bg, line, hover, active, accent, text, dim).
@@ -317,7 +317,7 @@ index a004dd22a69075d061927e28b1376c4bdbd7d067..9e453b0183c16c4111ba74e9e0eeaecd
  pub const COLOR_NAMES: [&str; 7] = ["bg", "line", "hover", "active", "accent", "text", "dim"];
  
  fn colors_file() -> Option<PathBuf> {
-@@ -459,7 +623,8 @@ fn themes_file() -> Option<PathBuf> {
+@@ -561,7 +725,8 @@ fn themes_file() -> Option<PathBuf> {
  
  /// The saved templates, oldest first.
  pub fn themes() -> Vec<Theme> {
@@ -327,7 +327,7 @@ index a004dd22a69075d061927e28b1376c4bdbd7d067..9e453b0183c16c4111ba74e9e0eeaecd
  }
  
  pub fn save_themes(t: &[Theme]) {
-@@ -488,7 +653,7 @@ pub fn card() -> u32 {
+@@ -593,7 +758,7 @@ pub fn card() -> u32 {
  
  /// Text and glyphs drawn on an accent fill.
  pub fn on_accent() -> u32 {
@@ -336,16 +336,7 @@ index a004dd22a69075d061927e28b1376c4bdbd7d067..9e453b0183c16c4111ba74e9e0eeaecd
  }
  
  /// `a` moved toward `b` by `t` (0..1), per channel.
-@@ -505,7 +670,7 @@ pub fn mix(a: u32, b: u32, t: f32) -> u32 {
- pub unsafe fn backdrop(dc: windows_sys::Win32::Graphics::Gdi::HDC, r: windows_sys::Win32::Foundation::RECT, scale: f32) {
-     use windows_sys::Win32::Graphics::GdiPlus::*;
-     let ruby = style() == Style::Ruby;
--    if !style().light() && !ruby {
-+    if (!style().light() && !ruby) || style().glass() {
-         return;
-     }
-     let mut g: *mut GpGraphics = std::ptr::null_mut();
-@@ -588,15 +753,71 @@ pub fn sans_face() -> &'static str {
+@@ -694,15 +859,71 @@ pub fn sans_face() -> &'static str {
      F.get_or_init(|| if font_file("SegUIVar.ttf") { "Segoe UI Variable Text" } else { "Segoe UI" })
  }
  
@@ -418,15 +409,15 @@ index a004dd22a69075d061927e28b1376c4bdbd7d067..9e453b0183c16c4111ba74e9e0eeaecd
  pub fn icon_face() -> &'static str {
      static F: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
 diff --git a/plugins/topbar/Cargo.toml b/plugins/topbar/Cargo.toml
-index 3f449b06ee98e6cf3b7adb949545ea3a613c3e0d..5f61a7376b1cf84643361e2dd1e18672ba781956 100644
+index 5101d51d36b4592e5dd0435d62b1260f4a4cd136..5466900cfe6a4194413764842362bc0d9993782c 100644
 --- a/plugins/topbar/Cargo.toml
 +++ b/plugins/topbar/Cargo.toml
 @@ -6,6 +6,7 @@ license = "MIT OR Apache-2.0"
  
  [dependencies]
- winrust-common = { path = "../../common" }
+ winrust-common = { path = "../../common", features = ["audio"] }
 +rust-glass = { path = "../../vendor/rust-glass" } # the macOS style's Liquid Glass (liquid.rs)
- windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_NetworkManagement_WiFi", "Win32_NetworkManagement_Ndis", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_DataExchange", "Win32_System_IO","Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Controls_Dialogs", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_NetworkManagement_WiFi", "Win32_NetworkManagement_Ndis", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_DataExchange", "Win32_System_IO", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Controls_Dialogs", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_SystemServices", "Win32_UI_Input_Ime"] }
  # COM only where raw vtables would be long: master volume, .lnk targets, WMI
  windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole", "Win32_System_Rpc", "Win32_System_Wmi", "Win32_Graphics_Gdi", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_Storage_FileSystem", "Devices_Radios", "ApplicationModel", "UI_Notifications", "UI_Notifications_Management", "Foundation_Collections", "Media_Control", "Networking_Connectivity", "Networking_NetworkOperators"] }
 diff --git a/plugins/topbar/src/clip.rs b/plugins/topbar/src/clip.rs
@@ -446,10 +437,10 @@ index 3a5348c93c94f1529d04bf44cd7a158639ce4a0c..29b70d6357d544cf5a202e062c2edf53
      if BUSY.swap(true, Relaxed) {
          return;
 diff --git a/plugins/topbar/src/fly.rs b/plugins/topbar/src/fly.rs
-index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c854eab8e02 100644
+index c645e8a56a10a3abbadb6555025c36fd83bb5c9a..d041a9e418a547cb2b6d665b09e48ab50544fbb9 100644
 --- a/plugins/topbar/src/fly.rs
 +++ b/plugins/topbar/src/fly.rs
-@@ -37,10 +37,11 @@ enum Act {
+@@ -42,10 +42,11 @@ enum Act {
      NoteOpen(u32), // read it in full (#339)
      NoteClear,
      App(usize), // index into the filtered list
@@ -462,17 +453,20 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
  }
  
  /// Start's banner: the mod store lives in the search card (rs-launcher), opened on its "mods" page (hotkey id 3).
-@@ -108,18 +109,115 @@ fn phy_name(t: i32) -> &'static str {
- }
- 
- static APPS: Mutex<Vec<(String, Vec<u16>)>> = Mutex::new(Vec::new()); // Start menu shortcuts: (name, .lnk path)
+@@ -146,6 +147,10 @@ const READS_READY: u32 = WM_APP + 1;
+ const WIFI_CHANGED: u32 = WM_APP + 2;
+ const BRIGHTNESS_CHANGED: u32 = WM_APP + 3;
+ static READ_TARGET: AtomicIsize = AtomicIsize::new(0);
 +/// The names apps go by in the Start menu, once load_apps has read it: by exe path and by store app id (both lower case).
 +pub(crate) static APP_NAMES: Mutex<Option<(std::collections::HashMap<String, String>, std::collections::HashMap<String, String>)>> = Mutex::new(None);
 +/// Shortcuts already opened for APP_NAMES: (target exe, has arguments), by .lnk path.
 +static LNK_SEEN: Mutex<Option<std::collections::HashMap<Vec<u16>, (String, bool)>>> = Mutex::new(None);
- pub static PREVIEW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false); // `--preview`: stays open without focus
- static BRIGHT: AtomicI32 = AtomicI32::new(-1); // -1 = no controllable display (desktop PC)
  const ROWS: usize = 10;
+ const WM_APP_ICON: u32 = WM_APP + 20;
+ const WM_APP_APPS: u32 = WM_APP + 21;
+@@ -213,14 +218,106 @@ pub unsafe fn clear_icons() {
+     }
+ }
  /// The app list starts under the store banner, or in its place (#352).
 -fn list_y() -> i32 { if crate::opt(crate::Opt::NoStore) != 0 { 66 } else { 128 } }
 +fn list_y() -> i32 { fav_y() + fav_h() }
@@ -530,20 +524,19 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +    let mut v: Vec<usize> = named
 +        .into_iter()
 +        .map(|(w, name)| {
-+            apps.iter().position(|a| a.1 == w).unwrap_or_else(|| {
-+                apps.push((name, w));
++            apps.iter().position(|a| a.path == w).unwrap_or_else(|| {
++                apps.push(AppEntry::new(name, w, false));
 +                apps.len() - 1
 +            })
 +        })
 +        .collect();
-+    let stem = |a: &(String, Vec<u16>)| {
-+        let p = wstr(&a.1);
-+        if p.starts_with("shell:") { a.0.to_lowercase() } else { std::path::Path::new(&p).file_stem().unwrap_or_default().to_string_lossy().to_lowercase() }
++    let stem = |a: &AppEntry| {
++        if a.is_store { a.lower.clone() } else { std::path::Path::new(&a.path_str).file_stem().unwrap_or_default().to_string_lossy().to_lowercase() }
 +    };
 +    let mut used: Vec<(u32, usize)> = apps
 +        .iter()
 +        .enumerate()
-+        .filter(|(i, a)| !wstr(&a.1).starts_with(GROUP) && !v.contains(i))
++        .filter(|(i, a)| !a.is_group && !v.contains(i))
 +        .map(|(i, a)| (crate::uses(&stem(a)), i))
 +        .filter(|(n, _)| *n > 0)
 +        .collect();
@@ -556,7 +549,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +    v.retain(|&i| {
 +        let pin = at < pins;
 +        at += 1;
-+        let n = apps[i].0.to_lowercase();
++        let n = apps[i].lower.clone();
 +        let keep = !seen.contains(&n) && { seen.push(n); true };
 +        kept_pins += (keep && pin) as usize;
 +        keep
@@ -580,7 +573,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
  }
  /// App rows that fit in Start.
  fn start_rows() -> usize {
-@@ -217,9 +315,29 @@ pub fn load_apps() {
+@@ -457,9 +554,29 @@ pub fn load_apps() {
              walk(&PathBuf::from(b).join(sub), 0, &mut v);
          }
      }
@@ -591,7 +584,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +        let mut guard = LNK_SEEN.lock().unwrap();
 +        let seen = guard.get_or_insert_with(Default::default);
 +        let mut exes = std::collections::HashMap::<String, (bool, String)>::new();
-+        for (name, path) in &v {
++        for AppEntry { name, path, .. } in &v {
 +            let (target, args) = seen.entry(path.clone()).or_insert_with(|| unsafe { (lnk_target(path), !lnk_args(path).is_empty()) }).clone();
 +            if !target.ends_with(".exe") {
 +                continue;
@@ -605,47 +598,50 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +        *APP_NAMES.lock().unwrap() = Some((exes.into_iter().map(|(k, v)| (k, v.1)).collect(), ids));
 +    }
      // Store apps (Settings, Calculator, Terminal, Photos...) have no .lnk: the shell's Apps folder lists them
-     let have: std::collections::HashSet<String> = v.iter().map(|a| a.0.to_lowercase()).collect();
+     let have: HashSet<String> = v.iter().map(|a| a.lower.clone()).collect();
 -    for (name, id) in apps_folder() {
 +    for (name, id) in folder {
-         let ok = id.contains('!') || id.to_lowercase().ends_with(".exe") || id.starts_with("Microsoft.Windows."); // apps, not docs / web links
-         if ok && !have.contains(&name.to_lowercase()) && !name.to_lowercase().contains("uninstall") {
-             v.push((name, wide(&format!(r"shell:AppsFolder\{id}"))));
-@@ -462,15 +580,23 @@ fn filtered() -> Vec<usize> {
+         let ok = id.contains('!') || (id.len() >= 4 && id[id.len() - 4..].eq_ignore_ascii_case(".exe")) || id.starts_with("Microsoft.Windows."); // apps, not docs / web links
+         if ok {
+             let entry = AppEntry::new(name, wide(&format!(r"shell:AppsFolder\{id}")), false);
+@@ -790,6 +907,19 @@ fn find_loose_exes(hw: HWND) {
+ }
+ 
+ fn filtered() -> Vec<usize> {
++    let all = filtered_all();
++    if !(crate::mac() && i18n::style::glass_cfg().favorites) || !QUERY.with_borrow(|q| q.is_empty()) {
++        return all;
++    }
++    // the macOS style shows the favourites as tiles over the list: the list does not repeat them
++    let fav = favorites();
++    let a = APPS.lock().unwrap();
++    let names: Vec<&str> = fav.iter().filter_map(|&i| a.get(i).map(|x| x.lower.as_str())).collect();
++    all.into_iter().filter(|&i| a.get(i).is_none_or(|x| !names.contains(&x.lower.as_str()))).collect()
++}
++
++/// The list as WinRust shows it: what matches the typed text, or the pinned apps and then the rest.
++fn filtered_all() -> Vec<usize> {
+     let key = (QUERY_GEN.get(), APPS_GEN.load(Acquire), PINNED_GEN.get(), OPEN_GROUP_GEN.get());
+     if let Some(cached) = FILTER_CACHE.with_borrow(|c| c.as_ref().filter(|(k, _)| *k == key).map(|(_, v)| v.clone())) {
+         return cached;
+@@ -805,9 +935,7 @@ fn filtered() -> Vec<usize> {
              .map(|p| {
                  let w = wide(p);
-                 apps.iter().position(|a| a.1 == w).unwrap_or_else(|| {
+                 apps.iter().position(|a| a.path == w).unwrap_or_else(|| {
 -                    let stem = std::path::Path::new(p).file_stem().unwrap_or_default().to_string_lossy().to_string();
 -                    let name: String = stem.chars().take(1).flat_map(char::to_uppercase).chain(stem.chars().skip(1)).collect();
--                    apps.push((name, w));
-+                    apps.push((pin_name(p), w));
+-                    apps.push(AppEntry::new(name, w, false));
++                    apps.push(AppEntry::new(pin_name(p), w, false));
                      apps.len() - 1
                  })
              })
-             .collect();
-         let paths: Vec<String> = apps.iter().map(|a| wstr(&a.1)).collect();
--        return grouped(&paths, v, &OPEN_GROUP.lock().unwrap());
-+        drop(pinned);
-+        drop(apps);
-+        let all = grouped(&paths, v, &OPEN_GROUP.lock().unwrap());
-+        if !(crate::mac() && i18n::style::glass_cfg().favorites) {
-+            return all;
-+        }
-+        // the macOS style shows the favourites as tiles over the list: the list does not repeat them
-+        let fav = favorites();
-+        let names: Vec<String> = { let a = APPS.lock().unwrap(); fav.iter().filter_map(|&i| a.get(i).map(|x| x.0.to_lowercase())).collect() };
-+        let a = APPS.lock().unwrap();
-+        return all.into_iter().filter(|&i| a.get(i).is_none_or(|x| !names.contains(&x.0.to_lowercase()))).collect();
-     }
-     // typed in the wrong layout: those matches come after the direct ones
-     let fq = flip_layout(&q);
-@@ -713,11 +839,12 @@ fn note_x(w: i32, i: i32) -> RECT {
+@@ -1125,11 +1253,12 @@ fn rem_commit() {
  
  fn size(k: Kind) -> (i32, i32) {
      match k {
-+        Kind::Quick if crate::mac() => (QW, sl_top() + 44 * sliders() + 6 + 60 + 10 + 36 + QM),
-         Kind::Quick => (360, 252 + 84 + MEDIA_H + 44 * sliders()),
-         Kind::Cal => (330, CAL_H + NOTES_H),
++        Kind::Quick if crate::mac() => (QW, sl_top() + 44 * sliders() + Q_OUT + 6 + 60 + 10 + 36 + QM),
+         Kind::Quick => (360, SL_TOP + 44 * sliders() + OUTPUT_H + 12 + (MEDIA_H - 8) + 12 + 48),
+         Kind::Cal => (330, CAL_H + REM_H + NOTES_H),
          Kind::Wifi => (360, wifi_rows().2),
          Kind::Start => (560, start_h()),
 -        Kind::Menu => (MW, menu_rows().1),
@@ -653,7 +649,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
      }
  }
  
-@@ -756,13 +883,66 @@ thread_local! {
+@@ -1188,13 +1317,72 @@ thread_local! {
  }
  
  fn order_file() -> std::path::PathBuf {
@@ -673,9 +669,15 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +const Q_WIDE: (i32, i32) = (186, 60); // room for "Mobile hotspot" beside the icon and the arrow
 +const Q_ROUND: (i32, i32) = (76, 80);
 +const Q_ROUND_Y: i32 = QM + 2 * (60 + 8) + 2;
++const Q_OUT: i32 = 40; // the sound output's row under the volume slider
 +/// The order when nothing was moved: Wi-Fi, Bluetooth, the hotspot and airplane mode wide; then energy saver, night
 +/// light, accessibility, live captions and projecting.
 +const Q_ORDER: [u8; TILES as usize] = [0, 1, 6, 2, 4, 7, 3, 5, 8];
++
++/// The sound output's capsule in the glass panel: `y` is the top of its row, right under the volume slider.
++fn out_row(w: i32, y: i32) -> RECT {
++    r(QM, y + 2, w - QM, y + 2 + 32)
++}
 +
 +/// The first slider's row.
 +fn sl_top() -> i32 {
@@ -684,7 +686,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +
 +/// Width and height of the tile in grid place `p`, unscaled.
 +fn slot_size(p: usize) -> (i32, i32) {
-+    if !crate::mac() { (104, 76) } else if p < 4 { Q_WIDE } else { Q_ROUND }
++    if !crate::mac() { (TILE_W, TILE_H) } else if p < 4 { Q_WIDE } else { Q_ROUND }
 +}
 +
 +/// The grid place of a tile.
@@ -722,7 +724,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
          if id < TILES && !v.contains(&id) {
              v.push(id);
          }
-@@ -781,7 +961,8 @@ fn moved(mut o: [u8; TILES as usize], tile: u8, onto: u8) -> [u8; TILES as usize
+@@ -1219,7 +1407,8 @@ fn moved(mut o: [u8; TILES as usize], tile: u8, onto: u8) -> [u8; TILES as usize
  
  fn order() -> [u8; TILES as usize] {
      ORDER.get().unwrap_or_else(|| {
@@ -732,13 +734,13 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
          ORDER.set(Some(o));
          o
      })
-@@ -796,7 +977,13 @@ fn set_order(o: [u8; TILES as usize]) {
+@@ -1234,7 +1423,13 @@ fn set_order(o: [u8; TILES as usize]) {
  
  /// Top left of grid place `p`, in unscaled pixels.
  fn slot(p: usize) -> (i32, i32) {
--    (16 + 112 * (p % 3) as i32, 16 + 84 * (p / 3) as i32)
+-    (16 + TILE_DX * (p % 3) as i32, 16 + TILE_DY * (p / 3) as i32)
 +    if !crate::mac() {
-+        (16 + 112 * (p % 3) as i32, 16 + 84 * (p / 3) as i32)
++        (16 + TILE_DX * (p % 3) as i32, 16 + TILE_DY * (p / 3) as i32)
 +    } else if p < 4 {
 +        (QM + (Q_WIDE.0 + 8) * (p % 2) as i32, QM + (Q_WIDE.1 + 8) * (p / 2) as i32)
 +    } else {
@@ -747,28 +749,28 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
  }
  
  /// Top left of a tile, in unscaled pixels.
-@@ -807,8 +994,7 @@ fn tile_at(id: u8) -> (i32, i32) {
+@@ -1245,8 +1440,7 @@ fn tile_at(id: u8) -> (i32, i32) {
  /// The tile whose place is under client point `x, y`.
  fn tile_under(x: i32, y: i32) -> Option<u8> {
      (0..TILES).find(|&i| {
 -        let (l, t) = tile_at(i);
--        let rc = r(l, t, l + 104, t + 76);
+-        let rc = r(l, t, l + TILE_W, t + TILE_H);
 +        let rc = tile_rect(i);
          x >= rc.left && x < rc.right && y >= rc.top && y < rc.bottom
      })
  }
-@@ -866,6 +1052,10 @@ const MEDIA_H: i32 = 68; // the player card (and its gap) under the sliders
+@@ -1305,6 +1499,10 @@ const MEDIA_H: i32 = 68; // the player card (and its gap) under the sliders
  
  /// The player card: under the sliders, above the footer.
  fn media_card(w: i32) -> RECT {
 +    if crate::mac() {
-+        let t = sl_top() + 44 * sliders() + 6;
++        let t = sl_top() + 44 * sliders() + Q_OUT + 6;
 +        return r(QM, t, w - QM, t + 60);
 +    }
-     let t = SL_TOP + 44 * sliders() + 12;
+     let t = SL_TOP + 44 * sliders() + OUTPUT_H + 12;
      r(16, t, w - 16, t + MEDIA_H - 8)
  }
-@@ -911,6 +1101,24 @@ fn more(tile: u8) -> Option<Act> {
+@@ -1350,6 +1548,24 @@ fn more(tile: u8) -> Option<Act> {
      }
  }
  
@@ -793,12 +795,12 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
  fn rects(k: Kind) -> Vec<(RECT, Act)> {
      let (w, h) = size(k);
      match k {
-@@ -918,18 +1126,30 @@ fn rects(k: Kind) -> Vec<(RECT, Act)> {
+@@ -1357,18 +1573,31 @@ fn rects(k: Kind) -> Vec<(RECT, Act)> {
              // a 3x3 grid of tiles; Wi-Fi, Bluetooth and the hotspot have a round "more" button in the corner (found first: act_at searches backwards)
              let mut v = vec![];
              for i in 0..TILES {
 -                let (tl, tt) = tile_at(i);
--                v.push((r(tl, tt, tl + 104, tt + 76), Act::Tile(i)));
+-                v.push((r(tl, tt, tl + TILE_W, tt + TILE_H), Act::Tile(i)));
 -                if let Some(a) = more(i) {
 -                    v.push((r(tl + 66, tt + 8, tl + 96, tt + 38), a));
 -                }
@@ -819,20 +821,21 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +                // a slider is a capsule 30 high from QM + 38 to the right margin; its knob's centre runs from 15 inside
 +                // one end to 15 inside the other, and slide() reads a row 8 inside its rectangle: so 7 in at each end
 +                let row = |y: i32| r(QM + 38 + 7, y, w - QM - 7, y + 40);
-+                if BRIGHT.load(Relaxed) >= 0 {
++                if BRIGHT.get() >= 0 {
 +                    v.push((row(y), Act::BrightSlide));
 +                    y += 44;
 +                }
 +                v.push((r(QM, y + 4, QM + 32, y + 36), Act::Mute));
 +                v.push((row(y), Act::VolSlide));
++                v.push((out_row(w, y + 44), Act::Outputs));
 +                v.push((r(w - QM - 36, h - QM - 36, w - QM, h - QM), Act::Settings("ms-settings:")));
 +                return v;
              }
 -            let mut y = SL_TOP;
-             if BRIGHT.load(Relaxed) >= 0 {
+             if BRIGHT.get() >= 0 {
                  v.push((r(64, y, w - 24, y + 40), Act::BrightSlide));
                  y += 44;
-@@ -980,8 +1200,17 @@ fn rects(k: Kind) -> Vec<(RECT, Act)> {
+@@ -1431,8 +1660,17 @@ fn rects(k: Kind) -> Vec<(RECT, Act)> {
              if crate::opt(crate::Opt::NoStore) == 0 {
                  v.push((r(20, 66, w - 20, 118), Act::Store));
              }
@@ -851,18 +854,29 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
              v
          }
      }
-@@ -1051,6 +1280,10 @@ thread_local! {
- const MW: i32 = 272; // menu width
+@@ -1503,9 +1741,21 @@ const MW: i32 = 272; // menu width
  const MROW: i32 = 38;
  const MHEAD_H: i32 = 58;
+ 
++thread_local! {
++    // a menu of long names (the sound outputs) asks for more width: taken by the next menu() and kept while it is open
++    static MENU_ADD: Cell<(i32, i32)> = const { Cell::new((0, 0)) }; // (for the next menu, of the open one)
++}
 +/// The menu's width, row height and header height: the Mac's menus are narrower and denser.
-+fn mw() -> i32 { if crate::mac() { 252 } else { MW } }
++fn mw() -> i32 {
++    (if crate::mac() { 252 } else { MW }) + MENU_ADD.get().1
++}
 +fn mrow() -> i32 { if crate::mac() { 30 } else { MROW } }
 +fn mhead_h() -> i32 { if crate::mac() { 50 } else { MHEAD_H } }
- 
++
  /// Menu flyout above the bar, centered on screen x `cx`. `pick` gets the index of the chosen item (not called on cancel).
  /// A right click while a menu is open replaces it.
-@@ -1063,7 +1296,7 @@ pub fn menu(cx: i32, head: Option<(HICON, &'static str, String, String)>, items:
+ pub fn menu(cx: i32, head: Option<(HICON, &'static str, String, String)>, items: Vec<MItem>, pick: impl FnOnce(usize) + 'static) {
++    MENU_ADD.set((0, MENU_ADD.get().0));
+     if is_open(Kind::Menu) {
+         close_now();
+     }
+@@ -1514,7 +1764,7 @@ pub fn menu(cx: i32, head: Option<(HICON, &'static str, String, String)>, items:
      MPICK.set(Some(Box::new(pick)));
      MCLOSE.set(None);
      MKEYS.set((String::new(), Vec::new()));
@@ -871,7 +885,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
      toggle(Kind::Menu);
  }
  
-@@ -1091,12 +1324,12 @@ pub fn menu_keys(keys: Vec<&'static str>) {
+@@ -1542,12 +1792,12 @@ pub fn menu_keys(keys: Vec<&'static str>) {
  
  /// (top, bottom) of each menu item in logical px, and the panel height.
  fn menu_rows() -> (Vec<(i32, i32)>, i32) {
@@ -886,33 +900,46 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
      });
      let rows = MITEMS.with_borrow(|m| {
          m.iter()
-@@ -1124,10 +1357,24 @@ pub fn context_menu(x: i32) {
-         MItem::new(t!("Настройки панели", "Bar settings", ja: "バーの設定", pt: "Configurações da barra", zh: "任务栏设置")),
-         MItem::new(t!("Закрыть панель", "Close the bar", ja: "バーを閉じる", pt: "Fechar a barra", zh: "关闭任务栏")).danger().sep(),
+@@ -1575,14 +1825,26 @@ pub fn context_menu(x: i32) {
+         MItem::new(t!("Настройки панели", "Bar settings", ja: "バーの設定", pt: "Configurações da barra", zh: "任务栏设置", es: "Configuración de la barra", de: "Leisteneinstellungen", fr: "Paramètres de la barre", tr: "Çubuk ayarları", tw: "工作列設定", ko: "작업 표시줄 설정")),
+         MItem::new(t!("Закрыть панель", "Close the bar", ja: "バーを閉じる", pt: "Fechar a barra", zh: "关闭任务栏", es: "Cerrar la barra", de: "Leiste schließen", fr: "Fermer la barre", tr: "Çubuğu kapat", tw: "關閉工作列")).danger().sep(),
      ];
+-    // one click steps the bar through 100 / 85 / 70 / 55 / 40 %, no need to open the settings
++    // What each row does, by its place: the numbers the match below knows (the last row closes the bar).
++    let mut ids: Vec<usize> = (0..items.len()).collect();
 +    // Oxid's own settings (a program next to the bar), above the bar's
 +    let glass = if crate::mac() { std::env::current_exe().ok().map(|p| p.with_file_name("oxid-settings.exe")).filter(|p| p.exists()) } else { None };
-+    let gl = glass.is_some();
-+    if gl {
+     let op = i18n::style::bar_opacity();
+-    items.insert(6, MItem::new(tf!("Прозрачность панели: {} % (сменить)", "Bar opacity: {} % (next)", ja: "バーの不透明度: {} % (次へ)", pt: "Opacidade da barra: {} % (próxima)", zh: "任务栏不透明度：{} %（切换）", op)));
++    if !crate::mac() {
++        // one click steps the bar through 100 / 85 / 70 / 55 / 40 %, no need to open the settings (the glass has its own)
++        items.insert(items.len() - 1, MItem::new(tf!("Прозрачность панели: {} % (сменить)", "Bar opacity: {} % (next)", ja: "バーの不透明度: {} % (次へ)", pt: "Opacidade da barra: {} % (próxima)", zh: "任务栏不透明度：{} %（切换）", op)));
++        ids.insert(ids.len() - 1, 6);
++    }
++    if glass.is_some() {
 +        items.insert(5, MItem::new(t!("Настройки Oxid", "Oxid settings", ja: "Oxid の設定", pt: "Configurações do Oxid", zh: "Oxid 设置")));
++        ids.insert(5, 50);
 +    }
      if pu {
--        items.insert(6, MItem::new(t!("Удалить мусор Windows (необратимо)", "Remove Windows junk (irreversible)", ja: "Windows の不要なものを削除 (元に戻せません)", pt: "Remover lixo do Windows (irreversível)", zh: "删除 Windows 垃圾文件（不可恢复）")).danger());
-+        items.insert(6 + gl as usize, MItem::new(t!("Удалить мусор Windows (необратимо)", "Remove Windows junk (irreversible)", ja: "Windows の不要なものを削除 (元に戻せません)", pt: "Remover lixo do Windows (irreversível)", zh: "删除 Windows 垃圾文件（不可恢复）")).danger());
+-        items.insert(7, MItem::new(t!("Удалить мусор Windows (необратимо)", "Remove Windows junk (irreversible)", ja: "Windows の不要なものを削除 (元に戻せません)", pt: "Remover lixo do Windows (irreversível)", zh: "删除 Windows 垃圾文件（不可恢复）", es: "Quitar la basura de Windows (irreversible)", de: "Windows-Ballast entfernen (nicht umkehrbar)", fr: "Supprimer les éléments superflus de Windows (irréversible)", tr: "Windows kalıntılarını sil (geri alınamaz)", tw: "清除 Windows 垃圾檔案（無法復原）")).danger());
++        items.insert(items.len() - 1, MItem::new(t!("Удалить мусор Windows (необратимо)", "Remove Windows junk (irreversible)", ja: "Windows の不要なものを削除 (元に戻せません)", pt: "Remover lixo do Windows (irreversível)", zh: "删除 Windows 垃圾文件（不可恢复）", es: "Quitar la basura de Windows (irreversible)", de: "Windows-Ballast entfernen (nicht umkehrbar)", fr: "Supprimer les éléments superflus de Windows (irréversible)", tr: "Windows kalıntılarını sil (geri alınamaz)", tw: "清除 Windows 垃圾檔案（無法復原）")).danger());
++        ids.insert(ids.len() - 1, 99);
      }
      menu(x, None, items, move |i| unsafe {
-+        let i = match (&glass, i) {
-+            (Some(exe), 5) => {
-+                _ = Command::new(exe).spawn();
-+                return;
-+            }
-+            (Some(_), i) if i > 5 => i - 1,
-+            (_, i) => i,
-+        };
-         let i = if pu && i == 6 { 99 } else { i };
+-        let i = if pu && i == 7 { 99 } else { i };
++        let i = ids.get(i).copied().unwrap_or(usize::MAX);
          match i {
-             0 => open(&wide("ms-settings:")),
-@@ -1178,6 +1425,18 @@ unsafe fn kill_ghost() {
+             6 => {
+                 let steps = [100u8, 85, 70, 55, 40];
+@@ -1596,6 +1858,7 @@ pub fn context_menu(x: i32) {
+             2 => open(&wide(&format!(r"{}\System32\taskmgr.exe", std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())))),
+             3 => open_cleaner(),
+             99 => crate::open_purge(),
++            50 => _ = glass.as_ref().map(|exe| Command::new(exe).spawn()),
+             // Explorer's tray icon is gone with its taskbar; this is the dialog behind it (#303)
+             4 => _ = Command::new("rundll32.exe").args(["shell32.dll,Control_RunDLL", "hotplug.dll"]).spawn(),
+             5 => crate::bar_settings(),
+@@ -1645,6 +1908,18 @@ fn opening_opacity(now: u64) -> f32 {
  unsafe fn anim_step(hw: HWND) {
      let now = now_ms();
      let (g, gt0, gpos) = GHOST.get();
@@ -931,7 +958,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
      if hw == g {
          let t = (now.saturating_sub(gt0) as f32 / 150.0).min(1.0);
          let q = t * t;
-@@ -1220,7 +1479,8 @@ pub(crate) fn move_over_pill(x: i32) {
+@@ -1686,7 +1961,8 @@ pub(crate) fn move_over_pill(x: i32) {
      let x = x.min(unsafe { GetSystemMetrics(SM_CXSCREEN) } - sc(size(Kind::Start).0) - sc(8)).max(sc(8));
      let y = FIN.get().1;
      FIN.set((x, y));
@@ -941,17 +968,32 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
  }
  
  unsafe fn repaint_bar() {
-@@ -1240,7 +1500,8 @@ pub(crate) fn move_to_bar(k: Kind, bar: RECT, top: bool) {
-     mi.cbSize = size_of::<MONITORINFO>() as u32;
+@@ -1707,7 +1983,8 @@ pub(crate) fn move_to_bar(k: Kind, bar: RECT, top: bool) {
      let y = if unsafe { GetMonitorInfoW(MonitorFromRect(&bar, MONITOR_DEFAULTTONEAREST), &mut mi) } != 0 { y.max(mi.rcMonitor.top + sc(8)) } else { y };
      FIN.set((x, y));
+     FIN_TOP.set(top);
 -    unsafe { SetWindowPos(FH.get(), null_mut(), x, y + sc(14), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
 +    let rise = if crate::mac() { 0 } else { sc(14) };
 +    unsafe { SetWindowPos(FH.get(), null_mut(), x, y + rise, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
  }
  
- pub fn toggle(k: Kind) {
-@@ -1253,6 +1514,7 @@ pub fn toggle(k: Kind) {
+ /// Preserve the monitor and the edge the flyout was attached to, including during its slide-in.
+@@ -1718,9 +1995,12 @@ unsafe fn resize_state_panel(hw: HWND, k: Kind) {
+     let (x, y) = FIN.get();
+     let y = if FIN_TOP.get() { y } else { y + r.bottom - h };
+     FIN.set((x, y));
+-    let offset = ((1.0 - opening_opacity(now_ms())) * sc(14) as f32) as i32;
++    // the glass does not rise as it fades in, and cuts its own corners (liquid.rs)
++    let offset = if crate::mac() { 0 } else { ((1.0 - opening_opacity(now_ms())) * sc(14) as f32) as i32 };
+     SetWindowPos(hw, null_mut(), x, y + offset, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+-    SetWindowRgn(hw, CreateRoundRectRgn(0, 0, w + 1, h + 1, rr(16), rr(16)), 1);
++    if !crate::mac() {
++        SetWindowRgn(hw, CreateRoundRectRgn(0, 0, w + 1, h + 1, rr(16), rr(16)), 1);
++    }
+ }
+ 
+ unsafe fn begin_state_reads(hw: HWND, k: Kind) {
+@@ -1746,6 +2026,7 @@ pub fn toggle(k: Kind) {
      // No debounce here: a Win press right after the panel closed (or while it is still fading out) must open it. The bar is
      // WS_EX_NOACTIVATE, so the click that closes the panel never comes back as a second toggle of its own.
      close();
@@ -959,21 +1001,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
      unsafe {
          HV.with_borrow_mut(|m| m.retain(|k, _| *k < 1_000_000)); // flyout keys are >= 1_000_000: no stale glow from the last panel
          CTX.set(None);
-@@ -1274,7 +1536,12 @@ pub fn toggle(k: Kind) {
-             }
-             Kind::Quick => {
-                 read_brightness();
--                read_nets();
-+                // Asking the Wi-Fi service takes some 20 ms the click need not wait for: the panel opens with what
-+                // was known the last time and asks again as soon as it is up (timer 7). Only the first time is there
-+                // nothing to show yet.
-+                if NETS.with_borrow(|n| n.is_empty()) {
-+                    read_nets();
-+                }
-                 crate::quick::refresh();
-             }
-             Kind::Cal => crate::notif::refresh(),
-@@ -1284,20 +1551,29 @@ pub fn toggle(k: Kind) {
+@@ -1788,20 +2069,29 @@ pub fn toggle(k: Kind) {
              }
              _ => {}
          }
@@ -1005,9 +1033,9 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
          if k == Kind::Start {
              // accept file drops (an app dragged onto the panel is added to Start); the bar may be elevated, so lift UIPI for them
              DragAcceptFiles(hw, 1);
-@@ -1307,15 +1583,25 @@ pub fn toggle(k: Kind) {
-         }
+@@ -1814,16 +2104,23 @@ pub fn toggle(k: Kind) {
          FIN.set((x, fy));
+         FIN_TOP.set(at_top());
          T0.set(now_ms());
 -        SetWindowRgn(hw, CreateRoundRectRgn(0, 0, w + 1, h + 1, rr(16), rr(16)), 1);
 +        if !glass {
@@ -1015,6 +1043,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +        }
          FH.set(hw);
          FLY.set(Some(k));
+         begin_state_reads(hw, k);
 +        crate::liquid::note("open: window made");
          ShowWindow(hw, SW_SHOW);
 -        if k == Kind::Start {
@@ -1027,61 +1056,62 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
          }
          force_fg(hw);
 +        crate::liquid::note("open: focused");
-+        if k == Kind::Quick {
-+            SetTimer(hw, 7, 30, None);
-+        }
-         SetTimer(hw, 1, 1000, None);
-         SetTimer(hw, 3, 15, None);
-     }
-@@ -1405,7 +1691,38 @@ unsafe fn app_menu(hw: HWND, i: usize, x: i32, y: i32) {
-     close();
+         if matches!(k, Kind::Quick | Kind::Wifi | Kind::Cal) {
+             SetTimer(hw, 1, 1000, None);
+         }
+@@ -1934,7 +2231,8 @@ fn output_items(devices: &[winrust_common::audio::Dev]) -> Vec<MItem> {
+     }).collect()
  }
  
-+thread_local! {
-+    static SLOW: Cell<(u64, (bool, bool, Option<bool>))> = const { Cell::new((0, (false, false, None))) };
-+}
-+
-+/// Accessibility, energy saver and night light, as the quick settings show them. Asking Windows takes 40 ms (two
-+/// walks over the process list among them), far too long for every frame of a hover fading in: asked at most twice
-+/// a second, and again right after a click.
-+unsafe fn slow_state() -> (bool, bool, Option<bool>) {
-+    // Two lists of every running process and a few registry reads: 25 ms, which was spent inside every repaint of the
-+    // panel (and its first one, so it opened that much later). Looked up on a thread now: a repaint shows what was
-+    // last found, and the panel is painted again when a newer answer is in.
-+    static FOUND: Mutex<(bool, bool, Option<bool>)> = Mutex::new((false, false, None));
-+    static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-+    let (at, _) = SLOW.get();
-+    if (at == 0 || now_ms().saturating_sub(at) >= 500) && !BUSY.swap(true, Relaxed) {
-+        SLOW.set((now_ms(), (false, false, None)));
-+        let hw = FH.get() as isize;
-+        std::thread::spawn(move || {
-+            let v = (crate::quick::accessibility_on(), crate::quick::energy_saver(), crate::quick::night_light());
-+            let changed = std::mem::replace(&mut *FOUND.lock().unwrap(), v) != v;
-+            BUSY.store(false, Relaxed);
-+            if changed {
-+                InvalidateRect(hw as HWND, null(), 0);
-+            }
-+        });
-+    }
-+    *FOUND.lock().unwrap()
-+}
-+
+-unsafe fn output_menu() {
++/// The sound outputs to pick from. `back`: opened from the quick settings, which return once a device is picked.
++pub(crate) unsafe fn output_menu(back: bool) {
+     use winrust_common::audio;
+     let devices = audio::devices(false);
+     if devices.is_empty() {
+@@ -1944,6 +2242,7 @@ unsafe fn output_menu() {
+     }
+     let mut pt: POINT = zeroed();
+     GetCursorPos(&mut pt);
++    MENU_ADD.set((if devices.iter().any(|d| d.name.chars().count() > 26) { 80 } else { 0 }, 0));
+     let head = (null_mut(), "\u{E767}", output_title().into(), String::new());
+     // Keep the original IDs even if a headset disconnects while the menu is open.
+     menu(if vert() { pt.y } else { pt.x }, Some(head), output_items(&devices), move |i| {
+@@ -1953,11 +2252,14 @@ unsafe fn output_menu() {
+             let msg = t!("Не удалось сменить устройство вывода", "Could not switch audio output", ja: "音声出力を切り替えられませんでした", pt: "Não foi possível trocar a saída de áudio", zh: "切换音频输出失败，请检查设备连接");
+             MessageBoxW(null_mut(), wide(msg).as_ptr(), wide(output_title()).as_ptr(), MB_OK | MB_ICONWARNING);
+         }
+-        toggle(Kind::Quick);
++        if back {
++            toggle(Kind::Quick);
++        }
+     });
+ }
+ 
  unsafe fn run_act(a: Act, rect: RECT, x: i32) {
-+    SLOW.set((0, SLOW.get().1)); // a click may change what the tiles show
 +
      match a {
          Act::VolSlide | Act::BrightSlide => {
-             DRAG.set(if a == Act::VolSlide { 1 } else { 2 });
-@@ -1558,8 +1875,16 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
+             if a == Act::BrightSlide {
+@@ -2046,7 +2348,7 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
+             }
+         }
+         Act::Mute => toggle_mute(),
+-        Act::Outputs => output_menu(),
++        Act::Outputs => output_menu(true),
+         Act::Menu(i) => {
+             close();
+             if let Some(pick) = MPICK.take() {
+@@ -2145,8 +2447,16 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
                  close();
              }
          }
 +        Act::Fav(ai) => {
 +            let Some(app) = APPS.lock().unwrap().get(ai).cloned() else { return };
-+            if wstr(&app.1).starts_with("shell:") {
-+                bump_name(&app.0);
++            if app.is_store {
++                bump_name(&app.name);
 +            }
-+            open(&app.1);
++            open(&app.path);
 +            close();
 +        }
          Act::Power(p) => {
@@ -1090,7 +1120,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
                  CONFIRM.set(p as i32); // first click only arms it
                  return;
              }
-@@ -1575,6 +1900,9 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
+@@ -2162,6 +2472,9 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
                  2 => {
                      let _ = Command::new("shutdown").args(["/r", "/t", "0"]).creation_flags(NO_WINDOW).spawn();
                  }
@@ -1100,7 +1130,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
                  _ => {
                      let _ = Command::new("shutdown").args(["/s", "/t", "0"]).creation_flags(NO_WINDOW).spawn();
                  }
-@@ -1587,7 +1915,397 @@ pub use winrust_common::power::sleep_now;
+@@ -2174,7 +2487,410 @@ pub use winrust_common::power::sleep_now;
  
  // ---------- painting ----------
  
@@ -1211,12 +1241,25 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +        fill_round(dc, x + end - kd, yy, kd, kd, kd / 2.0, white, 1.0);
 +    };
 +    let mut y = sl_top();
-+    let b = BRIGHT.load(Relaxed);
++    let b = BRIGHT.get();
 +    if b >= 0 {
 +        slider(y, b as f32 / 100.0, "\u{E706}", soft, None);
 +        y += 44;
 +    }
 +    slider(y, if muted { 0.0 } else { vol.max(0) as f32 / 100.0 }, if muted || vol == 0 { "\u{E74F}" } else { "\u{E767}" }, if muted { BAD } else { pal().text }, Some(Act::Mute));
++    // where the sound goes: the device's name in a capsule, a click lists the others to switch to
++    if let Some(row) = at(Act::Outputs) {
++        wash(dc, row, if hot(Act::Outputs) { 0.17 } else { 0.08 }, (row.bottom - row.top) / 2);
++        SelectObject(dc, f_gs);
++        text(dc, "\u{E7F5}", RECT { right: row.left + sc(38), ..row }, soft, DT_CENTER);
++        SelectObject(dc, f_small);
++        crate::OUTPUT_NAME.with_borrow(|name| {
++            let label = if name.is_empty() { output_title() } else { name.as_str() };
++            text(dc, label, RECT { left: row.left + sc(38), right: row.right - sc(32), ..row }, pal().text, DT_LEFT);
++        });
++        SelectObject(dc, f_gs);
++        text(dc, "\u{E76C}", RECT { left: row.right - sc(32), ..row }, soft, DT_CENTER);
++    }
 +
 +    // the player: what plays now, previous / play or pause / next
 +    let mc = media_card(w);
@@ -1323,7 +1366,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +    }
 +    // quick access: the favourites as tiles, a hairline under them
 +    if fav_on() {
-+        let names: Vec<(String, Vec<u16>)> = { let a = APPS.lock().unwrap(); rs.iter().filter_map(|(_, x)| if let Act::Fav(i) = x { a.get(*i).cloned() } else { None }).collect() };
++        let names: Vec<(String, Vec<u16>)> = { let a = APPS.lock().unwrap(); rs.iter().filter_map(|(_, x)| if let Act::Fav(i) = x { a.get(*i).map(|e| (e.name.clone(), e.path.clone())) } else { None }).collect() };
 +        let mut n = 0;
 +        for (rc, a) in &rs {
 +            let Act::Fav(_) = *a else { continue };
@@ -1352,7 +1395,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +        let chosen = i == sel && !lead;
 +        let pulse = JUST.with_borrow(|j| {
 +            let age = now_ms().saturating_sub(j.1) as f32 / 1200.0;
-+            if age < 1.0 && !j.0.is_empty() && app.1 == wide(&j.0) { (1.0 - age) * (1.0 - age) } else { 0.0 }
++            if age < 1.0 && !j.0.is_empty() && app.path == wide(&j.0) { (1.0 - age) * (1.0 - age) } else { 0.0 }
 +        });
 +        if pulse > 0.0 {
 +            BUSY.set(true);
@@ -1363,7 +1406,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +            crate::mac::wash(dc, rc, if hot(*a) { 0.07 } else { 0.0 } + 0.2 * pulse, sc(12));
 +        }
 +        let ink = |c: u32| if chosen { white } else { c };
-+        let id = wstr(&app.1);
++        let id = app.path_str.as_str();
 +        let icon = RECT { left: rc.left + sc(10), top: (rc.top + rc.bottom) / 2 - sc(12), right: rc.left + sc(34), bottom: (rc.top + rc.bottom) / 2 + sc(12) };
 +        if let Some(folder) = id.strip_prefix(GROUP) {
 +            // a Start menu folder: a folder glyph that turns when it is open
@@ -1371,9 +1414,9 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +            text(dc, if folder == open_group { "\u{E838}" } else { "\u{E8B7}" }, icon, ink(mix(pal().accent, white, 0.15)), DT_CENTER);
 +        } else {
 +            let ic = ICONS.with_borrow_mut(|m| {
-+                *m.entry(app.1.clone()).or_insert_with(|| {
-+                    let t = lnk_target(&app.1);
-+                    lnk_icon(&app.1, &t)
++                *m.entry(app.path.clone()).or_insert_with(|| {
++                    let t = lnk_target(&app.path);
++                    lnk_icon(&app.path, &t)
 +                })
 +            });
 +            if !ic.is_null() {
@@ -1381,7 +1424,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +            }
 +        }
 +        SelectObject(dc, f_txt);
-+        text(dc, &app.0, RECT { left: rc.left + sc(46), top: rc.top, right: rc.right - sc(100), bottom: rc.bottom }, ink(pal().text), DT_LEFT);
++        text(dc, &app.name, RECT { left: rc.left + sc(46), top: rc.top, right: rc.right - sc(100), bottom: rc.bottom }, ink(pal().text), DT_LEFT);
 +        SelectObject(dc, f_small);
 +        let kind = if chosen && !q.is_empty() { "↵" } else if id.starts_with("shell:") { t!("Приложение", "App", ja: "アプリ", pt: "App", zh: "应用") } else { "" };
 +        text(dc, kind, RECT { left: rc.right - sc(100), top: rc.top, right: rc.right - sc(14), bottom: rc.bottom }, if chosen { mix(white, pal().accent, 0.25) } else { pal().dim }, DT_RIGHT);
@@ -1468,29 +1511,29 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 +    let ssid = NETS.with_borrow(|n| n.iter().find(|n| n.connected).map(|n| n.ssid.clone()));
 +    let wsub = match (q >= 0, ssid) {
 +        (true, Some(s)) => s,
-+        (true, None) => t!("Подключено", "Connected", ja: "接続済み", pt: "Conectado", zh: "已连接").into(),
-+        _ if NETS.with_borrow(|n| n.is_empty()) => t!("Выключен", "Off", ja: "オフ", pt: "Desligado", zh: "关").into(),
-+        _ => t!("Не подключено", "Not connected", ja: "未接続", pt: "Não conectado", zh: "未连接").into(),
++        (true, None) => t!("Подключено", "Connected", ja: "接続済み", pt: "Conectado", zh: "已连接", es: "Conectado", de: "Verbunden", fr: "Connecté", tr: "Bağlı", tw: "已連線").into(),
++        _ if NETS.with_borrow(|n| n.is_empty()) => t!("Выключен", "Off", ja: "オフ", pt: "Desligado", zh: "关", es: "Desactivado", de: "Aus", fr: "Désactivé", tr: "Kapalı", tw: "關閉").into(),
++        _ => t!("Не подключено", "Not connected", ja: "未接続", pt: "Não conectado", zh: "未连接", es: "No conectado", de: "Nicht verbunden", fr: "Non connecté", tr: "Bağlı değil", tw: "未連線").into(),
 +    };
-+    let (acc, eco, night) = slow_state();
++    let QuickState { access: acc, saver: eco, night_light: night } = QUICK_CACHE.get();
 +    let (bt, air) = (crate::quick::bluetooth(), crate::quick::airplane());
 +    let onoff = |b: Option<bool>| match b {
-+        Some(true) => t!("Вкл.", "On", ja: "オン", pt: "Ligado", zh: "开").to_string(),
-+        Some(false) => t!("Выкл.", "Off", ja: "オフ", pt: "Desligado", zh: "关").to_string(),
-+        None => t!("Нет", "None", ja: "なし", pt: "Nenhum", zh: "无").to_string(),
++        Some(true) => t!("Вкл.", "On", ja: "オン", pt: "Ligado", zh: "开", es: "Activado", de: "Ein", fr: "Activé", tr: "Açık", tw: "開啟").to_string(),
++        Some(false) => t!("Выкл.", "Off", ja: "オフ", pt: "Desligado", zh: "关", es: "Desactivado", de: "Aus", fr: "Désactivé", tr: "Kapalı", tw: "關閉").to_string(),
++        None => t!("Нет", "None", ja: "なし", pt: "Nenhum", zh: "无", es: "Ninguno", de: "Keine", fr: "Aucun", tr: "Yok", tw: "無").to_string(),
 +    };
 +    let hot = crate::quick::hotspot();
 +    let states = [q >= 0, bt == Some(true), air == Some(true), acc, eco, false, hot == Some(true), night == Some(true), false];
 +    let tiles = [
 +        ("\u{E701}", "Wi‑Fi".to_string(), wsub),
-+        ("\u{E702}", t!("Bluetooth", "Bluetooth", ja: "Bluetooth", pt: "Bluetooth", zh: "蓝牙").to_string(), onoff(bt)),
-+        ("\u{E709}", t!("Авиарежим", "Airplane mode", ja: "機内モード", pt: "Modo avião", zh: "飞行模式").to_string(), onoff(air)),
-+        ("\u{E776}", t!("Спец. возможности", "Accessibility", ja: "アクセシビリティ", pt: "Acessibilidade", zh: "辅助功能").to_string(), onoff(Some(acc))),
-+        ("\u{E945}", t!("Экономия энергии", "Energy saver", ja: "省エネ", pt: "Economia de energia", zh: "节能模式").to_string(), onoff(Some(eco))),
-+        ("\u{E7F0}", t!("Субтитры", "Live captions", ja: "ライブ キャプション", pt: "Legendas ao vivo", zh: "实时字幕").to_string(), String::new()),
-+        ("\u{E704}", t!("Точка доступа", "Mobile hotspot", ja: "モバイル ホットスポット", pt: "Hotspot móvel", zh: "移动热点").to_string(), onoff(hot)),
-+        ("\u{E708}", t!("Ночной свет", "Night light", ja: "夜間モード", pt: "Luz noturna", zh: "夜间模式").to_string(), onoff(night)),
-+        ("\u{E7F4}", t!("Проецировать", "Project", ja: "表示", pt: "Projetar", zh: "投影").to_string(), String::new()),
++        ("\u{E702}", t!("Bluetooth", "Bluetooth", ja: "Bluetooth", pt: "Bluetooth", zh: "蓝牙", tw: "藍牙").to_string(), onoff(bt)),
++        ("\u{E709}", t!("Авиарежим", "Airplane mode", ja: "機内モード", pt: "Modo avião", zh: "飞行模式", es: "Modo avión", de: "Flugzeugmodus", fr: "Mode avion", tr: "Uçak modu", tw: "飛航模式").to_string(), onoff(air)),
++        ("\u{E776}", t!("Спец. возможности", "Accessibility", ja: "アクセシビリティ", pt: "Acessibilidade", zh: "辅助功能", es: "Accesibilidad", de: "Barrierefreiheit", fr: "Accessibilité", tr: "Erişilebilirlik", tw: "協助工具").to_string(), onoff(Some(acc))),
++        ("\u{E945}", t!("Экономия энергии", "Energy saver", ja: "省エネ", pt: "Economia de energia", zh: "节能模式", es: "Modo ahorro", de: "Energiesparmodus", fr: "Économiseur d’énergie", tr: "Enerji tasarrufu", tw: "省電模式").to_string(), onoff(Some(eco))),
++        ("\u{E7F0}", t!("Субтитры", "Live captions", ja: "ライブ キャプション", pt: "Legendas ao vivo", zh: "实时字幕", es: "Subtítulos", de: "Live-Untertitel", fr: "Sous-titres en direct", tr: "Canlı altyazılar", tw: "即時字幕").to_string(), String::new()),
++        ("\u{E704}", t!("Точка доступа", "Mobile hotspot", ja: "モバイル ホットスポット", pt: "Hotspot móvel", zh: "移动热点", es: "Zona Wi-Fi", de: "Mobiler Hotspot", fr: "Point d’accès mobile", tr: "Mobil erişim noktası", tw: "行動熱點").to_string(), onoff(hot)),
++        ("\u{E708}", t!("Ночной свет", "Night light", ja: "夜間モード", pt: "Luz noturna", zh: "夜间模式", es: "Luz nocturna", de: "Nachtlicht", fr: "Éclairage nocturne", tr: "Gece ışığı", tw: "夜間光線", ko: "야간 모드").to_string(), onoff(night)),
++        ("\u{E7F4}", t!("Проецировать", "Project", ja: "表示", pt: "Projetar", zh: "投影", es: "Proyectar", de: "Projizieren", fr: "Projeter", tr: "Yansıt", tw: "投影").to_string(), String::new()),
 +    ];
 +    (q, states, tiles)
 +}
@@ -1498,8 +1541,8 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
  unsafe fn track(dc: HDC, rc: RECT, frac: f32) {
      let (l, rr, m, th) = (rc.left + sc(10), rc.right - sc(10), (rc.top + rc.bottom) / 2, sc(3));
      fill(dc, RECT { left: l, top: m - th, right: rr, bottom: m + th }, mix(card(), pal().text, 0.12), 2 * th);
-@@ -1612,17 +2330,38 @@ fn inset(rc: RECT, d: i32) -> RECT {
-     RECT { left: rc.left + d, top: rc.top + d, right: rc.right - d, bottom: rc.bottom - d }
+@@ -2260,17 +2976,38 @@ impl QuickState {
+     }
  }
  
 +/// Corner radius of a panel of glass: menus are tighter, like a Mac's.
@@ -1541,7 +1584,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
      SetBkMode(dc, TRANSPARENT as i32);
      let (face, gface) = (wide(ui_face()), wide(winrust_common::style::icon_face()));
      let font = |f: &[u16], px: i32, wt: i32| CreateFontW(-sc(px), 0, 0, 0, wt, 0, 0, 0, 1, 0, 0, 5, 0, f.as_ptr());
-@@ -1638,35 +2377,10 @@ unsafe fn paint(hw: HWND, k: Kind) {
+@@ -2286,36 +3023,10 @@ unsafe fn paint(hw: HWND, k: Kind) {
      let (vol, muted) = VOL.get();
  
      match k {
@@ -1552,34 +1595,35 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
 -            let ssid = NETS.with_borrow(|n| n.iter().find(|n| n.connected).map(|n| n.ssid.clone()));
 -            let wsub = match (q >= 0, ssid) {
 -                (true, Some(s)) => s,
--                (true, None) => t!("Подключено", "Connected", ja: "接続済み", pt: "Conectado", zh: "已连接").into(),
--                _ if NETS.with_borrow(|n| n.is_empty()) => t!("Выключен", "Off", ja: "オフ", pt: "Desligado", zh: "关").into(),
--                _ => t!("Не подключено", "Not connected", ja: "未接続", pt: "Não conectado", zh: "未连接").into(),
+-                (true, None) => t!("Подключено", "Connected", ja: "接続済み", pt: "Conectado", zh: "已连接", es: "Conectado", de: "Verbunden", fr: "Connecté", tr: "Bağlı", tw: "已連線").into(),
+-                _ if NETS.with_borrow(|n| n.is_empty()) => t!("Выключен", "Off", ja: "オフ", pt: "Desligado", zh: "关", es: "Desactivado", de: "Aus", fr: "Désactivé", tr: "Kapalı", tw: "關閉").into(),
+-                _ => t!("Не подключено", "Not connected", ja: "未接続", pt: "Não conectado", zh: "未连接", es: "No conectado", de: "Nicht verbunden", fr: "Non connecté", tr: "Bağlı değil", tw: "未連線").into(),
 -            };
--            let (bt, air, acc, eco) = (crate::quick::bluetooth(), crate::quick::airplane(), crate::quick::accessibility_on(), crate::quick::energy_saver());
+-            let QuickState { access: acc, saver: eco, night_light: night } = QUICK_CACHE.get();
+-            let (bt, air) = (crate::quick::bluetooth(), crate::quick::airplane());
 -            let onoff = |b: Option<bool>| match b {
--                Some(true) => t!("Вкл.", "On", ja: "オン", pt: "Ligado", zh: "开").to_string(),
--                Some(false) => t!("Выкл.", "Off", ja: "オフ", pt: "Desligado", zh: "关").to_string(),
--                None => t!("Нет", "None", ja: "なし", pt: "Nenhum", zh: "无").to_string(),
+-                Some(true) => t!("Вкл.", "On", ja: "オン", pt: "Ligado", zh: "开", es: "Activado", de: "Ein", fr: "Activé", tr: "Açık", tw: "開啟").to_string(),
+-                Some(false) => t!("Выкл.", "Off", ja: "オフ", pt: "Desligado", zh: "关", es: "Desactivado", de: "Aus", fr: "Désactivé", tr: "Kapalı", tw: "關閉").to_string(),
+-                None => t!("Нет", "None", ja: "なし", pt: "Nenhum", zh: "无", es: "Ninguno", de: "Keine", fr: "Aucun", tr: "Yok", tw: "無").to_string(),
 -            };
--            let (hot, night) = (crate::quick::hotspot(), crate::quick::night_light());
+-            let hot = crate::quick::hotspot();
 -            let states = [q >= 0, bt == Some(true), air == Some(true), acc, eco, false, hot == Some(true), night == Some(true), false];
 -            let tiles = [
 -                ("\u{E701}", "Wi‑Fi".to_string(), wsub),
--                ("\u{E702}", t!("Bluetooth", "Bluetooth", ja: "Bluetooth", pt: "Bluetooth", zh: "蓝牙").to_string(), onoff(bt)),
--                ("\u{E709}", t!("Авиарежим", "Airplane mode", ja: "機内モード", pt: "Modo avião", zh: "飞行模式").to_string(), onoff(air)),
--                ("\u{E776}", t!("Спец. возможности", "Accessibility", ja: "アクセシビリティ", pt: "Acessibilidade", zh: "辅助功能").to_string(), onoff(Some(acc))),
--                ("\u{E945}", t!("Экономия энергии", "Energy saver", ja: "省エネ", pt: "Economia de energia", zh: "节能模式").to_string(), onoff(Some(eco))),
--                ("\u{E7F0}", t!("Субтитры", "Live captions", ja: "ライブ キャプション", pt: "Legendas ao vivo", zh: "实时字幕").to_string(), String::new()),
--                ("\u{E704}", t!("Точка доступа", "Mobile hotspot", ja: "モバイル ホットスポット", pt: "Hotspot móvel", zh: "移动热点").to_string(), onoff(hot)),
--                ("\u{E708}", t!("Ночной свет", "Night light", ja: "夜間モード", pt: "Luz noturna", zh: "夜间模式").to_string(), onoff(night)),
--                ("\u{E7F4}", t!("Проецировать", "Project", ja: "表示", pt: "Projetar", zh: "投影").to_string(), String::new()),
+-                ("\u{E702}", t!("Bluetooth", "Bluetooth", ja: "Bluetooth", pt: "Bluetooth", zh: "蓝牙", tw: "藍牙").to_string(), onoff(bt)),
+-                ("\u{E709}", t!("Авиарежим", "Airplane mode", ja: "機内モード", pt: "Modo avião", zh: "飞行模式", es: "Modo avión", de: "Flugzeugmodus", fr: "Mode avion", tr: "Uçak modu", tw: "飛航模式").to_string(), onoff(air)),
+-                ("\u{E776}", t!("Спец. возможности", "Accessibility", ja: "アクセシビリティ", pt: "Acessibilidade", zh: "辅助功能", es: "Accesibilidad", de: "Barrierefreiheit", fr: "Accessibilité", tr: "Erişilebilirlik", tw: "協助工具").to_string(), onoff(Some(acc))),
+-                ("\u{E945}", t!("Экономия энергии", "Energy saver", ja: "省エネ", pt: "Economia de energia", zh: "节能模式", es: "Modo ahorro", de: "Energiesparmodus", fr: "Économiseur d’énergie", tr: "Enerji tasarrufu", tw: "省電模式").to_string(), onoff(Some(eco))),
+-                ("\u{E7F0}", t!("Субтитры", "Live captions", ja: "ライブ キャプション", pt: "Legendas ao vivo", zh: "实时字幕", es: "Subtítulos", de: "Live-Untertitel", fr: "Sous-titres en direct", tr: "Canlı altyazılar", tw: "即時字幕").to_string(), String::new()),
+-                ("\u{E704}", t!("Точка доступа", "Mobile hotspot", ja: "モバイル ホットスポット", pt: "Hotspot móvel", zh: "移动热点", es: "Zona Wi-Fi", de: "Mobiler Hotspot", fr: "Point d’accès mobile", tr: "Mobil erişim noktası", tw: "行動熱點").to_string(), onoff(hot)),
+-                ("\u{E708}", t!("Ночной свет", "Night light", ja: "夜間モード", pt: "Luz noturna", zh: "夜间模式", es: "Luz nocturna", de: "Nachtlicht", fr: "Éclairage nocturne", tr: "Gece ışığı", tw: "夜間光線", ko: "야간 모드").to_string(), onoff(night)),
+-                ("\u{E7F4}", t!("Проецировать", "Project", ja: "表示", pt: "Projetar", zh: "投影", es: "Proyectar", de: "Projizieren", fr: "Projeter", tr: "Yansıt", tw: "投影").to_string(), String::new()),
 -            ];
 +            let (q, states, tiles) = tile_faces();
              let drawn = tiles_drawn();
              let lifted = TILE_GRAB.get().filter(|&g| dragging(g)).map(|g| g.0 as usize);
              // the dragged tile last, so it passes over the others
-@@ -2019,7 +2733,20 @@ unsafe fn paint(hw: HWND, k: Kind) {
+@@ -2754,7 +3465,20 @@ unsafe fn paint(hw: HWND, k: Kind) {
          Kind::Menu => {
              // header: the app's icon on an accent-tinted tile, its name, and what is open
              MHEAD.with_borrow(|hd| {
@@ -1601,7 +1645,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
                      let tile = r(14, 12, 48, 46);
                      fill(dc, tile, mix(pal().bg, pal().accent, 0.16), sc(10));
                      if !ic.is_null() {
-@@ -2032,12 +2759,15 @@ unsafe fn paint(hw: HWND, k: Kind) {
+@@ -2767,12 +3491,15 @@ unsafe fn paint(hw: HWND, k: Kind) {
                      text(dc, title, r(60, 10, w - 14, 32), pal().text, DT_LEFT);
                      SelectObject(dc, f_small);
                      text(dc, sub, r(60, 30, w - 14, 48), pal().dim, DT_LEFT);
@@ -1619,7 +1663,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
                      let Act::Menu(i) = *a else { continue };
                      let it = &items[i as usize];
                      if it.sep {
-@@ -2076,6 +2806,7 @@ unsafe fn paint(hw: HWND, k: Kind) {
+@@ -2811,6 +3538,7 @@ unsafe fn paint(hw: HWND, k: Kind) {
                  }
              });
          }
@@ -1627,7 +1671,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
          Kind::Start => {
              surface(dc, r(20, 20, w - 20, 56), card, sc(36));
              SelectObject(dc, f_glyph);
-@@ -2170,7 +2901,7 @@ unsafe fn paint(hw: HWND, k: Kind) {
+@@ -2910,7 +3638,7 @@ unsafe fn paint(hw: HWND, k: Kind) {
                          let armed = CONFIRM.get() == p as i32;
                          glow(dc, rc.top * 4096 + rc.left + 1_000_000, armed || hot(*a), *rc, pal().bg, if armed { BAD } else { pal().hover }, sc(8));
                          SelectObject(dc, f_glyph);
@@ -1636,7 +1680,7 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
                      }
                      _ => {}
                  }
-@@ -2183,11 +2914,16 @@ unsafe fn paint(hw: HWND, k: Kind) {
+@@ -2923,11 +3651,16 @@ unsafe fn paint(hw: HWND, k: Kind) {
                  _ if !note.is_empty() => note,
                  _ => std::env::var("USERNAME").unwrap_or_default(),
              };
@@ -1655,44 +1699,17 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
      SelectObject(dc, of);
      for f in [f_txt, f_small, f_glyph, f_title, f_big, f_semi, f_head, f_gs, f_label] {
          DeleteObject(f);
-@@ -2240,6 +2976,15 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
-         WM_TIMER if wp == 2 => {
-             InvalidateRect(hw, null(), 0);
-         }
-+        WM_TIMER if wp == 7 => {
-+            // the Control Center is up: now the name of the network it is on (see toggle)
-+            KillTimer(hw, 7);
-+            let before = NETS.with_borrow(|n| n.iter().find(|n| n.connected).map(|n| n.ssid.clone()));
-+            read_nets();
-+            if before != NETS.with_borrow(|n| n.iter().find(|n| n.connected).map(|n| n.ssid.clone())) {
-+                InvalidateRect(hw, null(), 0);
-+            }
-+        }
-         WM_TIMER => {
-             if k == Kind::Cal {
-                 crate::notif::refresh();
-@@ -2252,7 +2997,9 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
-                 let y = pop_y(h);
-                 FIN.set((x, y));
-                 SetWindowPos(hw, null_mut(), x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
--                SetWindowRgn(hw, CreateRoundRectRgn(0, 0, w + 1, h + 1, rr(16), rr(16)), 1);
-+                if !crate::mac() {
-+                    SetWindowRgn(hw, CreateRoundRectRgn(0, 0, w + 1, h + 1, rr(16), rr(16)), 1);
-+                }
-             }
-             InvalidateRect(hw, null(), 0);
-         }
-@@ -2325,8 +3072,7 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
+@@ -3082,8 +3815,7 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                  match tile_under(x, y) {
                      // not moved: a click (a drag that came back to its own place does nothing)
                      Some(i) if i == g.0 && !dragging((g.0, g.1, (x, y))) => {
 -                        let (l, t) = tile_at(i);
--                        run_act(Act::Tile(i), r(l, t, l + 104, t + 76), x);
+-                        run_act(Act::Tile(i), r(l, t, l + TILE_W, t + TILE_H), x);
 +                        run_act(Act::Tile(i), tile_rect(i), x);
                      }
                      Some(i) if i != g.0 => set_order(moved(order(), g.0, i)),
                      _ => {}
-@@ -2409,7 +3155,12 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
+@@ -3175,7 +3907,12 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                  }
              } else if k == Kind::Start {
                  if c == 13 {
@@ -1707,19 +1724,19 @@ index 0adbfc9d1d05a7b3be0de04c47eb4027dd72ba2f..64bee4b39c62b1596840efbaf4e41c85
                          return 0;
                      }
 diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
-index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639bcbb71c37 100644
+index b42f0d9ea6697adfbdff87a217bd8fadd771f666..8c61d6738859f55d711a0f98fdc8a36bb1aa9a1d 100644
 --- a/plugins/topbar/src/main.rs
 +++ b/plugins/topbar/src/main.rs
-@@ -23,6 +23,8 @@ mod clip;
- mod widgets; // the mods' widgets on the bar
+@@ -24,6 +24,8 @@ mod widgets; // the mods' widgets on the bar
  mod hist;
  mod fly;
+ mod file_manager;
 +mod mac; // the macOS style's dock
 +mod liquid; // its Liquid Glass, drawn by rust-glass
  mod quick;
  mod tray;
  mod status;
-@@ -77,9 +79,17 @@ fn at_top() -> bool {
+@@ -81,9 +83,17 @@ fn at_top() -> bool {
  fn vert() -> bool {
      matches!(i18n::style::side(), i18n::style::Side::Left | i18n::style::Side::Right)
  }
@@ -1739,7 +1756,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
  }
  /// Screen x of a side bar's current left edge, slid away by the show/hide animation.
  unsafe fn bar_x() -> i32 {
-@@ -99,12 +109,15 @@ unsafe fn axis_len() -> i32 {
+@@ -103,12 +113,15 @@ unsafe fn axis_len() -> i32 {
  }
  /// Gap under the floating dock.
  fn dock_gap() -> i32 {
@@ -1757,7 +1774,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
          let w = (cx * 3 / 5).max(sc(720)).min(cx);
          ((cx - w) / 2, w)
      } else {
-@@ -147,6 +160,7 @@ const GEAR_X: (i32, i32) = (6, 36); // its left edge and width, before scaling (
+@@ -151,6 +164,7 @@ const GEAR_X: (i32, i32) = (6, 36); // its left edge and width, before scaling (
  const POW_R: i32 = -15; // Restart button next to the clock (#173)
  const POW_S: i32 = -16; // Shut down button
  const KEYB: i32 = -17; // touch keyboard button, in the same pill (#195)
@@ -1765,7 +1782,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
  // The right group: the language label, then one pill with the wifi, the volume and (on a laptop) the battery with its
  // percentage. layout() adds these up and paint() draws them at the same offsets, so the group is as wide as it draws.
  const SYS_LANG: i32 = 42; // the language label's slot
-@@ -361,6 +375,9 @@ fn icon_sc(v: i32) -> i32 {
+@@ -373,6 +387,9 @@ fn icon_sc(v: i32) -> i32 {
      sc((v as f32 * i18n::style::icon_size() as f32 / 100.0).round() as i32).max(1)
  }
  fn bar_h() -> i32 {
@@ -1775,7 +1792,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      let d = [-6, 0, 8][i18n::style::bar_size() as usize % 3]; // small / normal / large
      if vert() { sc(60 + d) } else { sc(BAR_H + d) }
  }
-@@ -381,8 +398,13 @@ unsafe fn text_size(dc: HDC, f: HFONT, s: &str) -> (i32, i32) {
+@@ -393,8 +410,13 @@ unsafe fn text_size(dc: HDC, f: HFONT, s: &str) -> (i32, i32) {
  /// same air on both sides, so a narrow clock ("9:05") and a wide date sit the same in it.
  fn clock_w() -> i32 {
      unsafe {
@@ -1790,7 +1807,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
          let (tm, dt) = clock_texts();
          let w = clock_cell_w(text_size(dc, f_bold, &tm).0, text_size(dc, f_small, &dt).0);
          DeleteDC(dc);
-@@ -668,7 +690,7 @@ mod tray_flyout_tests {
+@@ -682,7 +704,7 @@ mod tray_flyout_tests {
  // ---------- tray tooltip: a small popup under the icon after the mouse rests on it ----------
  
  unsafe fn tip_font() -> HFONT {
@@ -1799,7 +1816,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
  }
  
  unsafe extern "system" fn tip_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-@@ -676,11 +698,35 @@ unsafe extern "system" fn tip_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -690,11 +712,35 @@ unsafe extern "system" fn tip_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
          return DefWindowProcW(hwnd, msg, wp, lp);
      }
      let mut ps: PAINTSTRUCT = zeroed();
@@ -1838,15 +1855,15 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      let f = tip_font();
      let of = SelectObject(dc, f);
      SetBkMode(dc, TRANSPARENT as i32);
-@@ -698,6 +744,7 @@ unsafe fn tip_text(h: i32) -> String {
+@@ -712,6 +758,7 @@ unsafe fn tip_text(h: i32) -> String {
      match h {
          SEARCH => "Search".into(),
-         TASKVIEW => t!("Представление задач", "Task View", ja: "タスク ビュー", pt: "Visão de Tarefas").into(),
+         TASKVIEW => t!("Представление задач", "Task View", ja: "タスク ビュー", pt: "Visão de Tarefas", es: "Vista de tareas", de: "Aufgabenansicht", fr: "Affichage des tâches", tr: "Görev Görünümü", tw: "工作檢視", ko: "작업 보기").into(),
 +        BELL => t!("Уведомления", "Notifications", ja: "通知", pt: "Notificações", zh: "通知").into(),
-         POW_R => t!("Перезагрузка", "Restart", ja: "再起動", pt: "Reiniciar", zh: "重启").into(),
-         POW_S => t!("Завершение работы", "Shut down", ja: "シャットダウン", pt: "Desligar", zh: "关机").into(),
-         KEYB => t!("Сенсорная клавиатура", "Touch keyboard", ja: "タッチ キーボード", pt: "Teclado virtual", zh: "触摸键盘").into(),
-@@ -766,7 +813,12 @@ unsafe fn show_tip(s: String, cx: i32) {
+         POW_R => t!("Перезагрузка", "Restart", ja: "再起動", pt: "Reiniciar", zh: "重启", es: "Reiniciar", de: "Neu starten", fr: "Redémarrer", tr: "Yeniden başlat", tw: "重新啟動").into(),
+         POW_S => t!("Завершение работы", "Shut down", ja: "シャットダウン", pt: "Desligar", zh: "关机", es: "Apagar", de: "Herunterfahren", fr: "Arrêter", tr: "Bilgisayarı kapat", tw: "關機").into(),
+         KEYB => t!("Сенсорная клавиатура", "Touch keyboard", ja: "タッチ キーボード", pt: "Teclado virtual", zh: "触摸键盘", es: "Teclado táctil", de: "Touchtastatur", fr: "Clavier tactile", tr: "Dokunmatik klavye", tw: "觸控式鍵盤", ko: "터치 키보드").into(),
+@@ -783,7 +830,12 @@ unsafe fn show_tip(s: String, cx: i32) {
      ReleaseDC(tw, dc);
      let (w, h) = (r.right + sc(16), r.bottom + sc(10));
      TIP.set(s);
@@ -1860,7 +1877,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      if vert() {
          let y = (cx - h / 2).min(GetSystemMetrics(SM_CYSCREEN) - h - sc(4)).max(sc(4));
          SetWindowPos(tw, HWND_TOPMOST, side_x(w), y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-@@ -1055,7 +1107,9 @@ unsafe fn place(hwnd: HWND) {
+@@ -1105,7 +1157,9 @@ unsafe fn place(hwnd: HWND) {
      ab.hWnd = hwnd;
      // the reserved strip: the bar itself plus the dock's gap under it
      // the dock reserves nothing: maximized windows take the whole screen and the dock slides away over them
@@ -1871,7 +1888,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      if vert() {
          let left = i18n::style::side() == i18n::style::Side::Left;
          ab.uEdge = if left { ABE_LEFT } else { ABE_RIGHT };
-@@ -1086,8 +1140,11 @@ unsafe fn place(hwnd: HWND) {
+@@ -1136,8 +1190,11 @@ unsafe fn place(hwnd: HWND) {
      let (x, w) = bar_x_w();
      // the dock has rounded corners, the other styles are a plain strip. DWM smooths them; a window region is a 1-bit mask
      // and left a staircase (#349), so the pill is only for Windows 10, which has no DWM rounding.
@@ -1884,7 +1901,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      SetWindowRgn(hwnd, if dock() && !dwm { CreateRoundRectRgn(0, 0, w + 1, bar_h() + 1, bar_h(), bar_h()) } else { null_mut() }, 1);
      if vert() {
          SetWindowPos(hwnd, HWND_TOPMOST, bar_x(), 0, bar_h(), cy, SWP_NOACTIVATE | SWP_NOZORDER);
-@@ -1100,6 +1157,31 @@ unsafe fn place(hwnd: HWND) {
+@@ -1150,6 +1207,31 @@ unsafe fn place(hwnd: HWND) {
      second::sync();
  }
  
@@ -1916,16 +1933,17 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
  /// How far from its screen edge the bar may sit after ABM_QUERYPOS (room left for other appbars). Explorer sometimes answers
  /// with a far-off edge (a stale or huge appbar entry), and the work area then shrank to half the screen (#106): past a
  /// quarter of the screen, or off it, the bar goes back to the edge.
-@@ -1357,7 +1439,7 @@ unsafe fn lnk_icon(lnk: &[u16], target: &str) -> HICON {
+@@ -1440,6 +1522,9 @@ unsafe fn msix_exe_icon(exe: &str) -> HICON {
  /// Size app icons are drawn at. Icons are loaded at exactly this size:
  /// a 32 px icon stretched by DrawIconEx comes out jagged.
  fn icon_px() -> i32 {
--    icon_sc(24)
-+    if mac_dock() { mac::icon_load_px() } else { icon_sc(24) }
- }
- 
- /// Icon of a file, shortcut (its target's icon, no arrow) or shell item ("shell:AppsFolder\<app id>") rendered by the
-@@ -1385,6 +1467,7 @@ thread_local! {
++    if mac_dock() {
++        return mac::icon_load_px();
++    }
+     match opt(Opt::AppIconPx) {
+         // follows the bar size the way Explorer's does: 16 / 24 / 32 px
+         0 => icon_sc([16, 24, 32][i18n::style::bar_size() as usize % 3]),
+@@ -1483,6 +1568,7 @@ thread_local! {
  
  /// Recreate cached app icons after the size changes so they remain crisp.
  unsafe fn reload_icons() {
@@ -1933,7 +1951,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      PINS.with_borrow_mut(|pins| {
          for pin in pins.iter_mut() {
              let icon = lnk_icon(&pin.lnk, &pin.target);
-@@ -1402,6 +1485,126 @@ unsafe fn reload_icons() {
+@@ -1501,6 +1587,126 @@ unsafe fn reload_icons() {
  }
  
  /// Icon of a running window for its bar button: its exe's icon at the exact size (cached), else what the window reports.
@@ -2060,7 +2078,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
  /// Apps run by a generic host (Store apps in ApplicationFrameHost, Java games in javaw, scripts in python...) would all
  /// get the host's icon: those keep the window's own icon.
  unsafe fn win_icon(w: HWND) -> HICON {
-@@ -1420,6 +1623,16 @@ unsafe fn win_icon(w: HWND) -> HICON {
+@@ -1519,6 +1725,16 @@ unsafe fn win_icon(w: HWND) -> HICON {
          }
          return own(w);
      }
@@ -2074,10 +2092,10 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
 +            return ic;
 +        }
 +    }
-     let ic = EXE_ICONS.with_borrow_mut(|m| *m.entry(exe.clone()).or_insert_with(|| item_icon(&exe, icon_px())));
-     if ic.is_null() { own(w) } else { ic }
- }
-@@ -1431,26 +1644,37 @@ fn is_host(exe: &str) -> bool {
+     let ic = EXE_ICONS.with_borrow_mut(|m| *m.entry(exe.clone()).or_insert_with(|| {
+         let ic = msix_exe_icon(&exe);
+         if ic.is_null() { item_icon(&exe, icon_px()) } else { ic }
+@@ -1533,26 +1749,37 @@ fn is_host(exe: &str) -> bool {
  
  /// Icon of the Store app behind an ApplicationFrameHost window (cached by app id), null if it cannot be found.
  unsafe fn store_icon(frame: HWND) -> HICON {
@@ -2122,7 +2140,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
  }
  
  /// "c:\program files\windowsapps\claude_5.1.0.0_x64__pzs8\app\claude.exe" -> ("claude_pzs8", "app\claude.exe"):
-@@ -1878,7 +2102,7 @@ fn refresh() {
+@@ -2029,7 +2256,7 @@ fn refresh() {
  /// The buttons: on window events (win_event) and every few seconds as a safety net.
  fn refresh_windows() {
      refresh_buttons();
@@ -2131,7 +2149,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
  }
  
  /// Everything polled once a second: battery, volume, wifi, explorer, dead tray icons.
-@@ -2025,6 +2249,9 @@ unsafe fn paint_power(dc: HDC, l: &Layout, hot: i32, f_glyph: HFONT, cell: impl
+@@ -2177,6 +2404,9 @@ unsafe fn paint_power(dc: HDC, l: &Layout, hot: i32, f_glyph: HFONT, cell: impl
  
  /// The buttons that share the row with Start and the apps, without the hidden ones (#277).
  fn lead_keys() -> &'static [i32] {
@@ -2141,7 +2159,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      if opt(Opt::SearchPill) != 0 && opt(Opt::NoSearch) == 0 && !vert() {
          // the wide search field takes four slots (#228)
          return if opt(Opt::NoTaskView) == 0 { &[SEARCH, SEARCH, SEARCH, SEARCH, TASKVIEW] } else { &[SEARCH; 4] };
-@@ -2201,6 +2428,22 @@ fn drag_slot(axis: i32, x0: i32, bw: i32, gap: i32, count: i32, apps_left: i32,
+@@ -2370,6 +2600,22 @@ fn drag_slot(axis: i32, x0: i32, bw: i32, gap: i32, count: i32, apps_left: i32,
  }
  
  fn layout(w: i32) -> Layout {
@@ -2164,7 +2182,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      let gap = sc(4);
      let clock = (w - sc(6) - clock_w(), w - sc(6));
      let power = (clock.0 - sc(4) - sc(32) * power_keys().len() as i32, clock.0 - sc(4));
-@@ -2274,7 +2517,31 @@ unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
+@@ -2445,7 +2691,31 @@ unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
      // a side bar runs the same layout along its height
      let (x, l) = if vert() { (y, layout(r.bottom)) } else { (x, layout(r.right)) };
      let (sl, gear) = (i18n::style::start_left(), opt(Opt::NoGear) == 0);
@@ -2197,7 +2215,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
          if x < l.start_x + l.bw {
              return 0; // Start reaches all the way to the screen corner
          }
-@@ -2354,7 +2621,8 @@ unsafe fn hv(key: i32, on: bool) -> f32 {
+@@ -2525,7 +2795,8 @@ unsafe fn hv(key: i32, on: bool) -> f32 {
          let e = m.entry(key).or_insert((0.0, now));
          let dt = now.saturating_sub(e.1).min(50) as f32; // a long pause must not make the first frame jump
          e.1 = now;
@@ -2207,7 +2225,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
          e.0
      });
      if v != target {
-@@ -2423,7 +2691,8 @@ unsafe fn bar_anim(hwnd: HWND) {
+@@ -2576,7 +2847,8 @@ unsafe fn bar_anim(hwnd: HWND) {
  
  unsafe fn bar_step(hwnd: HWND) {
      // hides for a fullscreen game or video, and with "auto-hide" on while the pointer is away (never otherwise: not over the desktop, not in any style)
@@ -2217,7 +2235,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      let now = now_ms();
      let dt = now.saturating_sub(BAR_T.replace(now)).min(50) as f32;
      let p = BAR_P.get();
-@@ -2436,6 +2705,11 @@ unsafe fn bar_step(hwnd: HWND) {
+@@ -2589,6 +2861,11 @@ unsafe fn bar_step(hwnd: HWND) {
      let (px, py) = bar_pos();
      // on top of the other topmost windows only when it comes back; sliding away must not raise it over a fullscreen game
      SetWindowPos(hwnd, HWND_TOPMOST, px, py, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | if shown { 0 } else { SWP_NOZORDER });
@@ -2228,8 +2246,8 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
 +    }
      if p == target {
          KillTimer(hwnd, 5);
-         if p == 0.0 {
-@@ -2478,7 +2752,8 @@ unsafe fn fg_covers(bar: HWND) -> Option<RECT> {
+         InvalidateRect(hwnd, null(), 0); // a bar first painted off screen got no WM_PAINT: per-pixel it would stay blank
+@@ -2677,7 +2954,8 @@ unsafe fn fg_covers(bar: HWND) -> Option<RECT> {
      let mut r: RECT = zeroed();
      GetWindowRect(fg, &mut r);
      let caption = GetWindowLongW(fg, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
@@ -2239,26 +2257,31 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      // the snipping overlay covers the screen for a moment: the bar sliding away under it flickered (#224)
      let exe = if fs { exe_of(fg).to_lowercase() } else { String::new() };
      if exe.ends_with("\\snippingtool.exe") || exe.ends_with("\\screenclippinghost.exe") {
-@@ -2554,10 +2829,16 @@ unsafe fn fs_update(hwnd: HWND) {
+@@ -2787,7 +3065,11 @@ unsafe fn fs_update(hwnd: HWND) {
      let over = if vert() {
          if i18n::style::side() == i18n::style::Side::Left { pt.x <= 0 || (pt.x < bar_h() && BAR_P.get() > 0.0) } else { pt.x >= sw - 1 || (pt.x >= sw - bar_h() && BAR_P.get() > 0.0) }
      } else if at_top() { pt.y <= 0 || (pt.y < bar_h() && BAR_P.get() > 0.0) } else { pt.y >= sh - 1 || (pt.y >= sh - bar_h() - dock_gap() && BAR_P.get() > 0.0) };
--    if fs || !(i18n::style::autohide() || dock_covered()) || fly::any_open() || over || tray_in_use() {
+-    let hides = match i18n::style::autohide_mode() {
 +    if mac_dock() {
 +        mac::fit_app(GetForegroundWindow()); // a window just maximized gets its app's height without waiting for the 1 s tick
 +    }
 +    let mac_cov = mac_dock() && mac::covered(hwnd);
-+    if fs || !(i18n::style::autohide() || dock_covered() || mac_cov) || fly::any_open() || over || tray_in_use() {
++    let hides = mac_cov || match i18n::style::autohide_mode() {
+         i18n::style::AutoHide::Always => true,
+         i18n::style::AutoHide::Smart => !fly::any_open() && front_covers(hwnd, bar_area()),
+         i18n::style::AutoHide::Off => dock_covered(),
+@@ -2795,7 +3077,9 @@ unsafe fn fs_update(hwnd: HWND) {
+     if fs || !hides || fly::any_open() || over || tray_in_use() {
          DESK_T.set(now);
      }
--    let desk = !fs && now.saturating_sub(DESK_T.get()) >= match opt(Opt::HideDelay) { 0 => 2000, ms => ms as u64 }; // #321
+-    let desk = !fs && hides && now.saturating_sub(DESK_T.get()) >= match opt(Opt::HideDelay) { 0 => 2000, ms => ms as u64 }; // #321
 +    // out of a full-screen app's way at once; auto-hide waits for the pointer to be gone a while
 +    let delay = if mac_cov { 450 } else { match opt(Opt::HideDelay) { 0 => 2000, ms => ms as u64 } }; // #321
-+    let desk = !fs && now.saturating_sub(DESK_T.get()) >= delay;
++    let desk = !fs && hides && now.saturating_sub(DESK_T.get()) >= delay;
      if DESK_HIDE.swap(desk, Relaxed) != desk {
          bar_anim(hwnd);
      }
-@@ -2589,7 +2870,7 @@ thread_local! {
+@@ -2828,7 +3112,7 @@ thread_local! {
  /// The dock is in the way of the window in front (one dragged down under it): it hides like over the
  /// desktop and comes back when the pointer touches the bottom edge.
  unsafe fn dock_covered() -> bool {
@@ -2267,16 +2290,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
          return false;
      }
      let fg = GetForegroundWindow();
-@@ -2606,7 +2887,7 @@ unsafe fn dock_covered() -> bool {
- 
- /// A bar that should be on screen but is hidden or off its edge (a late display change at boot) is put back (#287).
- unsafe fn keep_in_place(hwnd: HWND) {
--    if FULLSCREEN.load(Relaxed) || i18n::style::autohide() {
-+    if FULLSCREEN.load(Relaxed) || i18n::style::autohide() || (mac_dock() && DESK_HIDE.load(Relaxed)) {
-         return;
-     }
-     if BAR_P.get() < 1.0 {
-@@ -2704,6 +2985,10 @@ unsafe fn fill(dc: HDC, r: RECT, c: u32, rad: i32) {
+@@ -2951,6 +3235,10 @@ unsafe fn fill(dc: HDC, r: RECT, c: u32, rad: i32) {
      if w <= 0.0 || h <= 0.0 {
          return;
      }
@@ -2287,7 +2301,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      let mut g: *mut GpGraphics = null_mut();
      if rad <= 0 || GdipCreateFromHDC(dc, &mut g) != 0 || g.is_null() {
          let b = CreateSolidBrush(c);
-@@ -2775,6 +3060,11 @@ thread_local! {
+@@ -3064,6 +3352,11 @@ thread_local! {
  
  /// Repaints (GDI+, the costly part) only when something shown changed; `tick`: every 10th tick anyway as a safety net.
  unsafe fn repaint_if_changed(hwnd: HWND, tick: bool) {
@@ -2299,16 +2313,16 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      let (last, quiet) = SIG.get();
      let s = view_sig();
      if s != last || (tick && quiet >= 10) {
-@@ -2821,7 +3111,7 @@ unsafe fn view_sig() -> u64 {
+@@ -3114,7 +3407,7 @@ unsafe fn view_sig() -> u64 {
      use std::hash::{Hash, Hasher};
      let mut h = std::collections::hash_map::DefaultHasher::new();
      BTNS.with_borrow(|b| b.iter().for_each(|b| (b.pin, b.icon as usize, &b.title, b.wins.iter().map(|&w| (w as usize, IsIconic(w))).collect::<Vec<_>>()).hash(&mut h)));
--    (uncombine(), GetForegroundWindow() as usize, BAT.get(), VOL.get(), WIFI.get(), INET.get(), EXPLORER_UP.load(Relaxed), clock_texts(), lang_name()).hash(&mut h);
-+    (uncombine(), GetForegroundWindow() as usize, BAT.get(), VOL.get(), WIFI.get(), INET.get(), EXPLORER_UP.load(Relaxed), clock_texts(), lang_name(), i18n::style::glass_cfg(), i18n::style::icon_size(), i18n::style::custom_colors()).hash(&mut h);
+-    (uncombine(), GetForegroundWindow() as usize, BAT.get(), VOL.get(), WIFI.get(), INET.get(), EXPLORER_UP.load(Relaxed), clock_texts()).hash(&mut h);
++    (uncombine(), GetForegroundWindow() as usize, BAT.get(), VOL.get(), WIFI.get(), INET.get(), EXPLORER_UP.load(Relaxed), clock_texts(), i18n::style::glass_cfg(), i18n::style::icon_size(), i18n::style::custom_colors()).hash(&mut h);
+     PINS.with_borrow(|pins| pins.iter().for_each(|p| (p.icon as usize, p.file_manager).hash(&mut h)));
      TAPPS.with_borrow(|t| t.iter().for_each(|x| (x.hwnd as usize, x.uid, x.icon as usize, x.hidden, &x.tip).hash(&mut h)));
      h.finish()
- }
-@@ -2834,7 +3124,8 @@ unsafe fn clock_texts_of(locale: u32) -> (String, String) {
+@@ -3128,7 +3421,8 @@ unsafe fn clock_texts_of(locale: u32) -> (String, String) {
      let mut t: SYSTEMTIME = zeroed();
      GetLocalTime(&mut t);
      let (mut a, mut b) = ([0u16; 40], [0u16; 40]);
@@ -2318,7 +2332,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      let m = GetDateFormatW(locale, 1, &t, null(), b.as_mut_ptr(), 40).max(1) as usize - 1; // DATE_SHORTDATE
      (String::from_utf16_lossy(&a[..n]), String::from_utf16_lossy(&b[..m]))
  }
-@@ -2987,6 +3278,11 @@ unsafe fn bg_layer(wdc: HDC, cr: RECT) -> HDC {
+@@ -3283,6 +3577,11 @@ unsafe fn bg_layer(wdc: HDC, cr: RECT) -> HDC {
      bmp = CreateCompatibleBitmap(wdc, cr.right, h);
      SelectObject(dc, bmp); // the DC's first bitmap is the stock 1x1 one: nothing to give back
      BG.set((dc, bmp, key));
@@ -2330,7 +2344,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      // frosted-glass look: a hairline on top, a faint light catch under it, then the panel colour fading in
      let lit = mix(pal().bg, pal().text, 0.045);
      if vert() {
-@@ -3037,16 +3333,28 @@ unsafe fn bar_fonts() -> [HFONT; 4] {
+@@ -3411,6 +3710,7 @@ pub(crate) fn bar_alpha() -> u8 {
  }
  
  unsafe fn paint(hwnd: HWND) {
@@ -2338,31 +2352,34 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      let mut ps: PAINTSTRUCT = zeroed();
      let wdc = BeginPaint(hwnd, &mut ps);
      let mut cr: RECT = zeroed();
-     GetClientRect(hwnd, &mut cr);
-     let h = cr.bottom;
+@@ -3419,11 +3719,22 @@ unsafe fn paint(hwnd: HWND) {
      BUSY.set(false);
--    let (dc, bmp) = (CreateCompatibleDC(wdc), CreateCompatibleBitmap(wdc, cr.right, h));
+     let alpha = bar_alpha();
+     let dc = CreateCompatibleDC(wdc);
+-    let (bmp, bits) = back_buffer(wdc, cr.right, h, alpha < 255);
 +    // glass: a DIB whose alpha the mask of solid shapes fills in before it is shown (mac.rs)
-+    let (bmp, bits) = if style().glass() { mac::dib(wdc, cr.right, h) } else { (CreateCompatibleBitmap(wdc, cr.right, h), null_mut()) };
-+    let dc = CreateCompatibleDC(wdc);
++    let (bmp, bits) = if style().glass() { mac::dib(wdc, cr.right, h) } else { back_buffer(wdc, cr.right, h, alpha < 255) };
      let old = SelectObject(dc, bmp);
 -    // the background (gradient, facets, hairlines) is the same every frame: drawn once per size / style, then copied
 -    BitBlt(dc, 0, 0, cr.right, h, bg_layer(wdc, cr), 0, 0, SRCCOPY);
+-    let bg = background(bits, cr.right, h);
 +    let _frame = style().glass().then(|| liquid::frame(dc, bits, cr.right, h));
-+    if style().glass() {
++    let bg = if style().glass() {
 +        let _b = liquid::Span::new("  bar-base");
 +        // the glass is made for where the bar stands, also while it slides in or out
 +        liquid::home(mac_dock().then(|| (bar_x_w().0, bar_top())));
 +        liquid::base(hwnd, bits, cr.right, h, mac::radius(h), liquid::Mat::Bar, true);
 +        liquid::home(None);
++        Vec::new()
 +    } else {
 +        // the background (gradient, facets, hairlines) is the same every frame: drawn once per size / style, then copied
 +        BitBlt(dc, 0, 0, cr.right, h, bg_layer(wdc, cr), 0, 0, SRCCOPY);
-+    }
++        background(bits, cr.right, h)
++    };
      SetBkMode(dc, TRANSPARENT as i32);
      let [f_txt, f_small, f_glyph, f_bold] = bar_fonts();
      let of = SelectObject(dc, f_txt);
-@@ -3057,6 +3365,15 @@ unsafe fn paint(hwnd: HWND) {
+@@ -3434,6 +3745,15 @@ unsafe fn paint(hwnd: HWND) {
          paint_vert(dc, cr, [f_txt, f_small, f_glyph, f_bold]);
          break 'horiz;
      }
@@ -2378,20 +2395,20 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
      let l = layout(cr.right);
      let fg = GetForegroundWindow();
      let (top, bot) = (sc(4), h - sc(4));
-@@ -3205,7 +3522,11 @@ unsafe fn paint(hwnd: HWND) {
+@@ -3597,7 +3917,11 @@ unsafe fn paint(hwnd: HWND) {
      text(dc, &dt, RECT { left: cb.left, top: mid - sc(1), right: cb.right, bottom: cb.bottom }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
      }
  
--    BitBlt(wdc, 0, 0, cr.right, h, dc, 0, 0, SRCCOPY);
+-    present(hwnd, wdc, dc, bits, &bg, cr, alpha);
 +    if style().glass() {
 +        liquid::present(hwnd, dc, bits, cr.right, h);
 +    } else {
-+        BitBlt(wdc, 0, 0, cr.right, h, dc, 0, 0, SRCCOPY);
++        present(hwnd, wdc, dc, bits, &bg, cr, alpha);
 +    }
      SelectObject(dc, of);
      SelectObject(dc, old);
      DeleteObject(bmp);
-@@ -3434,27 +3755,7 @@ unsafe fn app_menu(hwnd: HWND, h: i32) {
+@@ -3850,27 +4174,7 @@ unsafe fn app_menu(hwnd: HWND, h: i32) {
              Some(A::Start) => fly::start_toggle(&launch),
              Some(A::Monitor) => wins.iter().for_each(|&w| next_monitor(w)),
              Some(A::Close) => wins.iter().for_each(|&w| close_window(w)),
@@ -2420,37 +2437,43 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
              None => {}
          }
          InvalidateRect(BAR.load(Relaxed) as HWND, null(), 0);
-@@ -3939,6 +4240,7 @@ fn pill_text(q: &str) -> String {
+@@ -4383,6 +4687,7 @@ fn pill_text(q: &str) -> String {
  }
  
  unsafe fn click(h: i32, left: bool, mid: bool) {
-+    liquid::note("click");
++    liquid::note(&format!("click {h} left {left}"));
      match h {
          // the wide pill is a search field itself: typing goes into it, the results open over it (#228)
          SEARCH if left && lead_keys().iter().filter(|&&k| k == SEARCH).count() > 1 => {
-@@ -3983,7 +4285,7 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
+@@ -4426,8 +4731,13 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
+         LANG if left => lang_menu(BAR.load(Relaxed) as HWND),
          LANG => next_lang(BAR.load(Relaxed) as HWND, false),
          WIFI_I => fly::toggle_click(if left { fly::Kind::Quick } else { fly::Kind::Wifi }), // right click: the network list
++        // right click on the speaker: straight to the list of sound outputs
++        VOL_I if !left => {
++            fly::close_now();
++            fly::output_menu(false);
++        }
          VOL_I | BAT_I => fly::toggle_click(fly::Kind::Quick),
 -        CLOCK if left => fly::toggle_click(fly::Kind::Cal),
 +        CLOCK | BELL if left => fly::toggle_click(fly::Kind::Cal), // the notifications are under the calendar
          CLOCK => {
              // right click: like Windows 11, a menu with the date and time and notification settings (#126)
              let items = vec![
-@@ -4030,6 +4332,12 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
-                 // not running: launch the pinned app (a Store app may have updated since the pins were loaded)
-                 (None, true) => lnk.iter().for_each(|l| {
-                     PINS.with_borrow_mut(|p| p.iter_mut().filter(|x| x.lnk == *l).for_each(|x| x.target = fix_msix_pin(l, &x.target).unwrap_or(std::mem::take(&mut x.target))));
-+                    if mac_dock() {
-+                        // the Mac's launch bounce, until the app's window shows up
-+                        if let Some(p) = BTNS.with_borrow(|b| b.get(h as usize).and_then(|b| b.pin)) {
-+                            mac::bounce(-(p as isize) - 1, false);
+@@ -4480,6 +4790,12 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
+                         (p.file_manager, p.lnk.clone())
+                     }));
+                     if let Some((manager, lnk)) = launch {
++                        if mac_dock() {
++                            // the Mac's launch bounce, until the app's window shows up
++                            if let Some(p) = pin {
++                                mac::bounce(-(p as isize) - 1, false);
++                            }
 +                        }
-+                    }
-                     open(l)
-                 }),
-                 (Some(&w), false) => close_window(w), // right / middle click
-@@ -4087,6 +4395,8 @@ unsafe fn tip_cx(l: &Layout, h: i32) -> i32 {
+                         if manager {
+                             if let Some(exe) = file_manager::replacement() { open_file_manager(&exe, false); }
+                         } else {
+@@ -4547,6 +4863,8 @@ unsafe fn tip_cx(l: &Layout, h: i32) -> i32 {
      // along the bar: screen x for a bottom bar, screen y for a side bar
      (if vert() { 0 } else { bar_x_w().0 }) + match h {
          GEAR => l.gear_x + sc(GEAR_X.1 / 2),
@@ -2459,8 +2482,8 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
          SEARCH | TASKVIEW => l.lead_pos(h).unwrap_or(l.x0) + l.bw / 2,
          CLOCK => (l.clock.0 + l.clock.1) / 2,
          SHOWDESK => l.clock.1 + sc(3),
-@@ -4145,6 +4455,30 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
-     match msg {
+@@ -4618,6 +4936,30 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+         }
          WM_PAINT => paint(hwnd),
          WM_ERASEBKGND => return 1,
 +        WM_TIMER if wp == 41 => mac::width_step(hwnd),
@@ -2490,7 +2513,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
          WM_TIMER if wp == 2 => {
              KillTimer(hwnd, 2);
              let h = HOT.get();
-@@ -4201,7 +4535,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4677,7 +5019,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
          }
          SNIP if wp == 1 && opt(Opt::PrtScRegion) == 0 => screenshot_notice(hwnd),
          SNIP if wp == 2 => clip_notice(hwnd),
@@ -2504,7 +2527,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
          VOLKEY => {
              if wp == 2 { toggle_mute() } else { add_volume(if wp == 0 { 4 } else { -4 }) }
              KillTimer(hwnd, 2);
-@@ -4250,14 +4589,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4734,14 +5081,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
              TrackMouseEvent(&mut tme);
              if HOT.replace(h) != h {
                  hide_tip(hwnd);
@@ -2527,7 +2550,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
              HOT.set(-1);
              InvalidateRect(hwnd, null(), 0);
          }
-@@ -4322,7 +4668,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4807,7 +5161,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                  place(hwnd);
              }
          }
@@ -2543,7 +2566,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
          WM_SETTINGCHANGE if wp == SPI_SETWORKAREA as usize => {
              if work_area_drifted() && may_fix_drift() { place(hwnd); }
          }
-@@ -4362,10 +4715,17 @@ fn main() {
+@@ -4851,10 +5212,17 @@ fn main() {
              screenshot();
              return;
          }
@@ -2562,8 +2585,8 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
              let (mut tok, mut inp): (usize, GdiplusStartupInput) = (0, zeroed());
              inp.GdiplusVersion = 1;
              GdiplusStartup(&mut tok, &inp, null_mut());
-@@ -4387,6 +4747,9 @@ fn main() {
-                 let sub = tf!("Запущено · {}", "Running · {}", ja: "実行中 · {}", pt: "Em execução · {}", zh: "运行中 · {}", windows_ru(3));
+@@ -4876,6 +5244,9 @@ fn main() {
+                 let sub = tf!("Запущено · {}", "Running · {}", ja: "実行中 · {}", pt: "Em execução · {}", zh: "运行中 · {}", es: "En ejecución · {}", de: "Aktiv · {}", fr: "En cours · {}", tr: "Çalışıyor · {}", tw: "執行中 · {}", windows_ru(3));
                  fly::menu(GetSystemMetrics(SM_CXSCREEN) / 2, Some((null_mut(), "\u{E8A5}", "Notepad".into(), sub)), items, |_| {});
                  fly::menu_closer(|_| {});
 +            } else if p == "start" {
@@ -2572,7 +2595,7 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
              } else {
                  fly::toggle(if p == "wifi" { fly::Kind::Wifi } else { fly::Kind::Quick });
              }
-@@ -4416,6 +4779,7 @@ fn main() {
+@@ -4905,6 +5276,7 @@ fn main() {
          let (mut gtok, mut gin): (usize, GdiplusStartupInput) = (0, zeroed());
          gin.GdiplusVersion = 1;
          GdiplusStartup(&mut gtok, &gin, null_mut()); // anti-aliased shapes; fill() falls back to GDI if this failed
@@ -2581,25 +2604,25 @@ index 6f89c004aeb6e628318010bf839a5269dd3a0815..d3ceec6e4f4b1702b5f1aa05de23639b
          SH_MSG.set(RegisterWindowMessageW(wide("SHELLHOOK").as_ptr()));
          SetProcessDPIAware();
 diff --git a/plugins/topbar/src/settings.rs b/plugins/topbar/src/settings.rs
-index 0424d374b9220eadd5f0f42d43025c40ccafbf42..80ef9efcdc92043194a151843690a2d353d31f25 100644
+index b84443b7c62b32846bf17134d32f1ec3fa69fee5..f7039b296f6227046d69656fc8a914f605c4091c 100644
 --- a/plugins/topbar/src/settings.rs
 +++ b/plugins/topbar/src/settings.rs
-@@ -114,6 +114,7 @@ pub(crate) fn style_name(s: i18n::style::Style) -> &'static str {
-         Ruby => t!("Рубин", "Ruby", ja: "ルビー", pt: "Rubi", zh: "红宝石"),
-         Win98 => "Windows 98",
+@@ -117,6 +117,7 @@ pub(crate) fn style_name(s: i18n::style::Style) -> &'static str {
          Win7 => "Windows 7",
+         Win11Light => t!("Windows 11 (светлая)", "Windows 11 Light", ja: "Windows 11 ライト", pt: "Windows 11 claro", zh: "Windows 11 浅色"),
+         Win11Dark => t!("Windows 11 (тёмная)", "Windows 11 Dark", ja: "Windows 11 ダーク", pt: "Windows 11 escuro", zh: "Windows 11 深色"),
 +        Mac => "macOS",
      }
  }
  
-@@ -151,6 +152,10 @@ pub(crate) unsafe fn relook(moved: bool) {
+@@ -154,6 +155,10 @@ pub(crate) unsafe fn relook(moved: bool) {
  
- /// Bar transparency (the window is layered; 100 % = opaque).
+ /// Bar transparency. Below 100 % only the background fades: the bar is then drawn with per-pixel alpha (see `present`).
  pub(crate) unsafe fn apply_opacity(hwnd: HWND) {
-+    // a window of Liquid Glass shows its frames with UpdateLayeredWindow, which this call would switch off
++    // a window of Liquid Glass shows its frames with UpdateLayeredWindow itself (liquid.rs)
 +    if !GetPropW(hwnd, crate::wide("liquid").as_ptr()).is_null() {
 +        return;
 +    }
-     SetLayeredWindowAttributes(hwnd, 0, (255 * i18n::style::bar_opacity() as u32 / 100) as u8, LWA_ALPHA);
+     layer(hwnd, i18n::style::bar_opacity() < 100);
  }
  

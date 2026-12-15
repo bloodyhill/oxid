@@ -29,10 +29,14 @@ schtasks /End /TN topbar 2>$null | Out-Null
 Get-Process topbar, oxid-settings, glass-settings -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 800
 
-if (-not (Test-Path "$bar\topbar.stock.exe")) {
-    Copy-Item "$bar\topbar.exe" "$bar\topbar.stock.exe"
+# The bar in place is WinRust's own on a first install and after every WinRust update: that one is what uninstalling puts
+# back, so it is kept each time (Oxid's bar is told by the name of its settings app, which only it carries).
+$inPlace = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$bar\topbar.exe"))
+if (-not $inPlace.Contains('oxid-settings.exe') -or -not (Test-Path "$bar\topbar.stock.exe")) {
+    Copy-Item "$bar\topbar.exe" "$bar\topbar.stock.exe" -Force
     Write-Host "Stock bar kept as topbar.stock.exe"
 }
+$inPlace = $null
 Copy-Item "$here\topbar.exe" "$bar\topbar.exe" -Force
 Copy-Item "$here\oxid-settings.exe" "$bar\oxid-settings.exe" -Force
 Copy-Item "$here\InterVariable.ttf" "$bar\InterVariable.ttf" -Force
