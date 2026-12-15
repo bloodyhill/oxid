@@ -18,7 +18,7 @@ const ACCENTS: [(&str, u32); 8] = [
     ("Green", 0x30D158),
     ("Graphite", 0x8E8E93),
 ];
-const ICON_SIZES: [u8; 4] = [50, 70, 80, 100];
+const GLYPH_SIZES: [u8; 5] = [50, 60, 70, 80, 100]; // the dock's small symbols follow the app icons' size
 
 struct Glass {
     cfg: GlassCfg,
@@ -105,8 +105,12 @@ fn wallpaper() -> Option<(u32, u32, Vec<u8>)> {
 
 impl Glass {
     fn load() -> Self {
-        let cfg = st::glass_cfg();
-        let icon = ICON_SIZES.iter().position(|&s| s >= st::icon_size()).unwrap_or(1);
+        let mut cfg = st::glass_cfg();
+        // sizes never set apart yet: shown as the nearest of the ones offered to what the dock has now
+        let old = 22.0 + 16.0 * st::icon_size() as f32 / 100.0;
+        let height = st::dock_sizes(cfg.icon, cfg.dock, old).1;
+        let icon = st::nearest_size(&st::DOCK_ICONS, if cfg.icon > 0 { cfg.icon as f32 } else { old });
+        cfg.dock = st::DOCK_HEIGHTS[st::nearest_size(&st::DOCK_HEIGHTS, height)];
         Glass {
             tint: cfg.tint as f32 / 100.0,
             clarity: cfg.clarity as f32 / 100.0,
@@ -140,6 +144,7 @@ impl Glass {
         self.cfg.shelf = self.float != 1;
         self.cfg.round = (self.round * 100.0).round() as u8;
         self.cfg.font = self.font as u8;
+        self.cfg.icon = st::DOCK_ICONS[self.icon];
         if let Some(p) = st::glass_file() {
             let _ = std::fs::create_dir_all(p.parent().unwrap());
             let _ = std::fs::write(p, st::glass_text(&self.cfg));
@@ -181,13 +186,12 @@ impl Glass {
     /// A small dock over the wallpaper that follows the settings as they change: Start, the search pill, apps.
     fn preview(&self, ctx: &mut Context, area: Rect) {
         let n = 6;
-        let icon = [30.0, 33.0, 35.0, 38.0][self.icon];
+        let (icon, h) = st::dock_sizes(st::DOCK_ICONS[self.icon], self.cfg.dock, 0.0);
         let cell = icon + 18.0;
         let search = [0.0, 40.0, 150.0][self.search.min(2)];
         let pill = self.search == 2;
         let tv = if self.cfg.taskview { 40.0 } else { 0.0 };
         let w = 12.0 + cell + search + tv + 29.0 + cell * n as f32 + 12.0;
-        let h = icon + 9.0;
         let dock = Rect::from_center_size(vec2(area.center().x, area.max.y - h / 2.0 - 22.0), vec2(w, h));
         let radius = (h / 2.0) * (0.12 + 0.88 * self.round);
         ctx.theme.glass_tint = self.tint;
@@ -348,9 +352,16 @@ impl App for Glass {
                 1 => {
                     section(ui, "Dock", |ui| {
                         ui.spacing = 4.0;
-                        SettingsRow::new("Icon size").icon(Icon::Grid, Color::BLUE).show(ui, |ui| {
-                            ui.add(Segmented::new(&mut icon, &["S", "M", "L", "XL"]).width(200.0));
+                        let mut height = st::nearest_size(&st::DOCK_HEIGHTS, cfg.dock as f32);
+                        SettingsRow::new("Dock size").icon(Icon::Window, Color::TEAL).show(ui, |ui| {
+                            ui.add(Segmented::new(&mut height, &["XS", "S", "M", "L", "XL"]).width(230.0));
                         });
+                        cfg.dock = st::DOCK_HEIGHTS[height.min(4)];
+                        ui.separator();
+                        SettingsRow::new("Icon size").icon(Icon::Grid, Color::BLUE).show(ui, |ui| {
+                            ui.add(Segmented::new(&mut icon, &["XS", "S", "M", "L", "XL"]).width(230.0));
+                        });
+                        ui.caption("The two are set apart. An icon keeps a little air above and below, so a small dock holds a smaller icon.");
                         ui.separator();
                         SettingsRow::new("Roundness").icon(Icon::Window, Color::PURPLE).show(ui, |ui| {
                             ui.add(Slider::new(&mut round, 0.0..=1.0).width(200.0));
@@ -436,7 +447,7 @@ impl App for Glass {
 
         if before != (self.cfg, self.tint, self.clarity, self.appearance, self.round, self.font, self.icon, self.accent, self.search, self.fill, self.float) {
             if before.6 != self.icon {
-                st::set_icon_size(ICON_SIZES[self.icon]);
+                st::set_icon_size(GLYPH_SIZES[self.icon.min(4)]);
             }
             if before.7 != self.accent {
                 write_accent(self.accent);

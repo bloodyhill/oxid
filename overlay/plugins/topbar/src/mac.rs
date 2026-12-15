@@ -43,14 +43,21 @@ fn size_step() -> i32 {
     [-4, 0, 6][i18n::style::bar_size() as usize % 3]
 }
 
-/// An app icon; the icon size setting takes it from 30 to 38 px (before scaling).
+/// The app icon and the dock's height in logical px: each has its own setting (Oxid settings, Dock); unset, the icon
+/// size setting takes the icon from 30 to 38 px and the dock is 9 px more.
+fn sizes() -> (f32, f32) {
+    let g = i18n::style::glass_cfg();
+    i18n::style::dock_sizes(g.icon, g.dock, (22 + size_step()) as f32 + 16.0 * i18n::style::icon_size() as f32 / 100.0)
+}
+
+/// An app icon, px.
 pub(crate) fn icon_rest() -> f32 {
-    sc(22 + size_step()) as f32 + sc(16) as f32 * i18n::style::icon_size() as f32 / 100.0
+    sizes().0 * crate::SCALE.get()
 }
 
 /// The bar's height: the icon and a little air, room for the line under a running app.
 pub(crate) fn bar_height() -> i32 {
-    icon_rest().round() as i32 + sc(9)
+    (sizes().1 * crate::SCALE.get()).round() as i32
 }
 
 /// One app's cell.
@@ -630,7 +637,8 @@ unsafe fn magnifier(dc: HDC, cx: f32, cy: f32, s: f32, c: u32, a: f32) {
 
 /// An upright hairline (a divider).
 unsafe fn divider(dc: HDC, x: i32, h: i32) {
-    fill_round(dc, x as f32, sc(13) as f32, sc(1).max(1) as f32, (h - sc(26)) as f32, 0.0, pal().text, 0.2);
+    let air = (h as f32 * 0.28).min(sc(13) as f32); // a small dock keeps a line worth the name
+    fill_round(dc, x as f32, air, sc(1).max(1) as f32, h as f32 - 2.0 * air, 0.0, pal().text, 0.2);
 }
 
 /// The product name of an exe ("Google Chrome"), else its file name; cached.

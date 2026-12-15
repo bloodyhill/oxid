@@ -1,7 +1,8 @@
 //! topbar: the dock's notch. A dock that got out of an app's way (it lies flat: see liquid::tilt) leaves a miniature of
 //! itself on the bottom edge of the screen: a tab of the dock's own glass with the icons of the apps that run, a dot
-//! under the one in front, and the time. Clicks go through it, and it is gone while the dock stands or a fullscreen
-//! app runs. The pointer on it, or at the screen's bottom edge as without the notch, stands the dock up again.
+//! under the one in front, the typing language, the battery and the time. Clicks go through it, and it is gone
+//! while the dock stands or a fullscreen app runs. The pointer on it, or at the screen's bottom edge as without the
+//! notch, stands the dock up again.
 //!
 //! The glass is the dock's (liquid::base, with the dock's tint, clarity and light or dark): a rounded shape whose
 //! lower corners lie under the screen's edge, so the tab grows out of the edge. Two feet widen it where it meets the
@@ -9,15 +10,15 @@
 //! then: the app under it scrolls and plays.
 use super::*;
 use std::hash::{Hash, Hasher};
-use windows_sys::Win32::Graphics::GdiPlus::{GdipCreatePen1, GdipDeletePen, GdipDrawLines, GdipSetPenEndCap, GdipSetPenLineJoin, GdipSetPenStartCap, GpPen, LineCapRound, LineJoinRound, PointF, UnitPixel};
 
 const CLASS: &str = "topbar_shelf";
 // logical px
-const H: i32 = 28; // what shows of it
+const H: i32 = 26; // what shows of it
 const ICON: i32 = 16;
-const TOP: i32 = 7; // the icons' upper edge: the handle has the room above
+const TOP: i32 = 5; // the icons' upper edge (the dot of the app in front has the room below)
 const GAP: i32 = 9;
 const PAD: i32 = 13;
+const WORD_GAP: i32 = 9; // between the language, the battery and the time
 const FOOT: i32 = 9; // how far a foot reaches out along the edge, and up
 const MAX_APPS: usize = 12;
 const RISE_MS: f32 = 150.0; // it comes out of the edge once the dock is down
@@ -58,6 +59,18 @@ pub(crate) fn out(v: f32, p: f32, dt: f32, active: bool) -> f32 {
         (v + dt / RISE_MS).min(1.0)
     } else {
         v.min(1.0 - smooth(0.0, 0.12, p))
+    }
+}
+
+/// The typing language as the notch names it: two letters of the dock's label ("ENG" is "EN", "ARA" is "AR"); a label
+/// in another script as it is; nothing while the language is not known.
+pub(crate) fn short_lang(label: &str) -> String {
+    if label.chars().count() >= 2 && label.chars().all(|c| c.is_ascii_alphabetic()) {
+        label[..2].to_uppercase()
+    } else if label == "—" {
+        String::new()
+    } else {
+        label.to_string()
     }
 }
 
@@ -142,8 +155,20 @@ pub(crate) unsafe fn update() {
     let (time, _) = clock_texts();
     let p_ = pal();
     let g = i18n::style::glass_cfg();
+    // after the apps: the typing language, the battery, the time (the first two a little dimmer: the time leads)
+    let quiet = mix(p_.text, p_.dim, 0.45);
+    let mut words: Vec<(String, u32)> = Vec::new();
+    let lang = LANG_LABEL.with_borrow(|l| short_lang(l));
+    if !lang.is_empty() {
+        words.push((lang, quiet));
+    }
+    let (pct, ac) = BAT.get();
+    if pct >= 0 {
+        words.push((format!("{pct}%"), if pct <= 20 && !ac { rgb(255, 105, 97) } else { quiet }));
+    }
+    words.push((time, p_.text));
     let mut hs = std::collections::hash_map::DefaultHasher::new();
-    (apps.iter().map(|(i, f)| (*i as isize, *f)).collect::<Vec<_>>(), &time, SCALE.get().to_bits(), p_.accent, p_.text).hash(&mut hs);
+    (apps.iter().map(|(i, f)| (*i as isize, *f)).collect::<Vec<_>>(), &words, SCALE.get().to_bits(), p_.accent, p_.text).hash(&mut hs);
     (g.liquid, g.tint, g.clarity, g.round, winrust_common::style::mac_light()).hash(&mut hs);
     let sig = hs.finish() | 1;
     // the glass looks behind itself again when the picture is made anew, and now and then while it rests (not on its
@@ -153,7 +178,7 @@ pub(crate) unsafe fn update() {
         if look || ST.with_borrow(|s| s.sig != 0) {
             liquid::refresh(hwnd);
         }
-        render(hwnd, &apps, &time, p_.accent, p_.text);
+        render(hwnd, &apps, &words, p_.accent, p_.text);
         ST.with_borrow_mut(|s| (s.sig, s.look) = (sig, t));
     }
     ST.with_borrow_mut(|s| {
@@ -198,7 +223,7 @@ pub(crate) fn foot_cover(dx: f32, dy: f32, foot: f32) -> f32 {
 }
 
 /// Draws the notch into a bitmap of its own, kept in the state for update() to show.
-unsafe fn render(hwnd: HWND, apps: &[(HICON, bool)], time: &str, accent: u32, ink: u32) {
+unsafe fn render(hwnd: HWND, apps: &[(HICON, bool)], words: &[(String, u32)], accent: u32, ink: u32) {
     let key = SCALE.get().to_bits();
     let font = ST.with_borrow_mut(|s| {
         if s.font.0.is_null() || s.font.1 != key {
@@ -211,7 +236,8 @@ unsafe fn render(hwnd: HWND, apps: &[(HICON, bool)], time: &str, accent: u32, in
     });
     let screen = GetDC(null_mut());
     let dc = CreateCompatibleDC(screen);
-    let (tw, _) = text_size(dc, font, time);
+    let widths: Vec<i32> = words.iter().map(|(w, _)| text_size(dc, font, w).0).collect();
+    let tw = widths.iter().sum::<i32>() + (words.len() as i32 - 1).max(0) * sc(WORD_GAP);
     let n = apps.len() as i32;
     let icons = n * sc(ICON) + (n - 1).max(0) * sc(GAP);
     let rule = if n > 0 { sc(GAP) * 2 + sc(1).max(1) } else { 0 }; // a hairline between the apps and the time
@@ -234,21 +260,6 @@ unsafe fn render(hwnd: HWND, apps: &[(HICON, bool)], time: &str, accent: u32, in
     // 2. what stands on it
     {
         let _frame = liquid::frame(dc, bits, wi, hi);
-        // a handle: it comes up
-        let g = mac::canvas(dc);
-        if !g.is_null() {
-            let argb = 0x8C00_0000 | (ink & 255) << 16 | (ink & 0xFF00) | (ink >> 16 & 255);
-            let mut pen: *mut GpPen = null_mut();
-            GdipCreatePen1(argb, sc(3) as f32 / 2.0, UnitPixel, &mut pen);
-            GdipSetPenStartCap(pen, LineCapRound);
-            GdipSetPenEndCap(pen, LineCapRound);
-            let (cx, y, half, rise) = (wi as f32 / 2.0, sc(3) as f32, sc(7) as f32, sc(5) as f32 / 2.0);
-            GdipSetPenLineJoin(pen, LineJoinRound);
-            let pts = [PointF { X: cx - half, Y: y + rise }, PointF { X: cx, Y: y }, PointF { X: cx + half, Y: y + rise }];
-            GdipDrawLines(g, pen, pts.as_ptr(), 3); // one stroke: two would show twice where they meet
-            GdipDeletePen(pen);
-            GdipDeleteGraphics(g);
-        }
         SetBkMode(dc, TRANSPARENT as i32);
         let mut x = sc(PAD);
         for (ic, front) in apps {
@@ -266,7 +277,10 @@ unsafe fn render(hwnd: HWND, apps: &[(HICON, bool)], time: &str, accent: u32, in
             x += sc(1).max(1) + sc(GAP);
         }
         SelectObject(dc, font);
-        text(dc, time, RECT { left: x, top: sc(TOP), right: wi, bottom: sc(TOP) + sc(ICON) }, ink, DT_LEFT);
+        for ((word, colour), wd) in words.iter().zip(&widths) {
+            text(dc, word, RECT { left: x, top: sc(TOP), right: wi, bottom: sc(TOP) + sc(ICON) }, *colour, DT_LEFT);
+            x += wd + sc(WORD_GAP);
+        }
     }
     liquid::finish(hwnd, bits, wi, hi);
     let inner = std::slice::from_raw_parts(bits, (wi * hi) as usize);
@@ -325,6 +339,29 @@ mod tests {
         assert!(out(1.0, 0.05, 15.0, true) < 1.0); // the dock stands up: back in
         assert_eq!(out(1.0, 0.12, 15.0, true), 0.0); // and gone before the dock is seen
         assert_eq!(out(1.0, 0.0, 15.0, false), 0.0); // a fullscreen app, or the setting off
+    }
+
+    #[test]
+    fn print_screen_starts_with_the_area_in_oxid_unless_told_otherwise() {
+        assert!(prtsc_region_of(0, true)); // Oxid, nothing chosen: the area first
+        assert!(!prtsc_region_of(0, false)); // WinRust's other styles keep the whole screen
+        assert!(prtsc_region_of(1, false) && !prtsc_region_of(2, true)); // the user's choice wins either way
+    }
+
+    #[test]
+    fn the_typing_language_in_two_letters() {
+        assert_eq!((short_lang("ENG"), short_lang("ARA"), short_lang("en")), ("EN".into(), "AR".into(), "EN".into()));
+        assert_eq!((short_lang("中"), short_lang("—"), short_lang("")), ("中".into(), String::new(), String::new()));
+    }
+
+    #[test]
+    fn the_docks_icon_and_height_are_set_apart() {
+        use winrust_common::style::{dock_sizes, nearest_size, DOCK_HEIGHTS, DOCK_ICONS};
+        assert_eq!(dock_sizes(0, 0, 33.2), (33.2, 42.2)); // neither set: as before
+        assert_eq!(dock_sizes(24, 47, 33.2), (24.0, 47.0)); // a small icon in a tall dock
+        assert_eq!(dock_sizes(38, 34, 33.2), (27.0, 34.0)); // a big icon in a small dock: what fits
+        assert_eq!(dock_sizes(0, 34, 30.0), (27.0, 34.0));
+        assert_eq!((nearest_size(&DOCK_ICONS, 33.2), nearest_size(&DOCK_HEIGHTS, 42.2)), (2, 2)); // M and M
     }
 
     #[test]
