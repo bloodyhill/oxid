@@ -342,6 +342,9 @@ pub(crate) unsafe fn fit_app(w: HWND) {
         return;
     }
     let Some((r, frame)) = zoomed_here(w) else { return };
+    if crate::bare(GetWindowLongW(w, GWL_STYLE) as u32) {
+        return; // in full screen (a video): never cut down to the dock
+    }
     let sh = GetSystemMetrics(SM_CYSCREEN);
     let want = if fills(w) { sh } else { sh - bar_h() - dock_gap() } + frame;
     if (r.bottom - want).abs() > 1 {

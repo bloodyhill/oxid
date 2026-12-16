@@ -2947,7 +2947,7 @@ index 9dcd3498354cd49713a95965c7168768317a1a48..45483380301e6588a7ecb8320ac104ad
      }
  }
 diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
-index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6222f9458 100644
+index b42f0d9ea6697adfbdff87a217bd8fadd771f666..663193f9b50b1ac5b1a005360e8f0825af201fe4 100644
 --- a/plugins/topbar/src/main.rs
 +++ b/plugins/topbar/src/main.rs
 @@ -24,6 +24,8 @@ mod widgets; // the mods' widgets on the bar
@@ -3635,17 +3635,33 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
          InvalidateRect(hwnd, null(), 0); // a bar first painted off screen got no WM_PAINT: per-pixel it would stay blank
          if p == 0.0 {
              ShowWindow(hwnd, SW_HIDE); // not just moved away: a hidden bar cannot cover a game
-@@ -2677,7 +3047,8 @@ unsafe fn fg_covers(bar: HWND) -> Option<RECT> {
+@@ -2677,7 +3047,10 @@ unsafe fn fg_covers(bar: HWND) -> Option<RECT> {
      let mut r: RECT = zeroed();
      GetWindowRect(fg, &mut r);
      let caption = GetWindowLongW(fg, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
 -    let fs = covers_monitor(r, m, caption, IsZoomed(fg) != 0);
-+    // a maximized window that fills the screen under the macOS dock is an app, not a game: the dock decides for itself
-+    let fs = covers_monitor(r, m, caption, IsZoomed(fg) != 0) && !(IsZoomed(fg) != 0 && mac_dock() && mac::floats());
++    // a maximized window that fills the screen under the macOS dock is an app, not a game: the dock decides for itself.
++    // Not one that dropped its whole frame, though: that is a browser's video or a player gone full screen
++    let style = GetWindowLongW(fg, GWL_STYLE) as u32;
++    let fs = covers_monitor(r, m, caption, IsZoomed(fg) != 0) && !(IsZoomed(fg) != 0 && mac_dock() && mac::floats() && !bare(style));
      // the snipping overlay covers the screen for a moment: the bar sliding away under it flickered (#224)
      let exe = if fs { exe_of(fg).to_lowercase() } else { String::new() };
      if exe.ends_with("\\snippingtool.exe") || exe.ends_with("\\screenclippinghost.exe") {
-@@ -2786,8 +3157,12 @@ unsafe fn fs_update(hwnd: HWND) {
+@@ -2721,6 +3094,13 @@ unsafe fn fs_settled(now_fs: bool) -> bool {
+     false
+ }
+ 
++/// A window with no frame left at all, neither a title nor a sizing border. Maximized and as big as the monitor it is
++/// an app in full screen: Chromium browsers and some players stay "maximized" when their video takes the screen,
++/// and they take off both. An app that is frameless by design keeps the sizing border while it is merely maximized.
++pub(crate) fn bare(style: u32) -> bool {
++    style & WS_CAPTION != WS_CAPTION && style & WS_THICKFRAME == 0
++}
++
+ /// A framed maximized window overhangs the monitor by its border and is not fullscreen (#88); but a game in "borderless
+ /// window" mode that keeps its caption style while sized to the monitor (SDL, GLFW, Dota 2 and others) is. Such a window
+ /// can sit a pixel past the monitor edge (Minecraft: 1921 wide on a 1920 monitor), so it has to "cover", not "equal".
+@@ -2786,8 +3166,12 @@ unsafe fn fs_update(hwnd: HWND) {
      let sw = GetSystemMetrics(SM_CXSCREEN);
      let over = if vert() {
          if i18n::style::side() == i18n::style::Side::Left { pt.x <= 0 || (pt.x < bar_h() && BAR_P.get() > 0.0) } else { pt.x >= sw - 1 || (pt.x >= sw - bar_h() && BAR_P.get() > 0.0) }
@@ -3660,7 +3676,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
          i18n::style::AutoHide::Always => true,
          i18n::style::AutoHide::Smart => !fly::any_open() && front_covers(hwnd, bar_area()),
          i18n::style::AutoHide::Off => dock_covered(),
-@@ -2795,7 +3170,16 @@ unsafe fn fs_update(hwnd: HWND) {
+@@ -2795,7 +3179,16 @@ unsafe fn fs_update(hwnd: HWND) {
      if fs || !hides || fly::any_open() || over || tray_in_use() {
          DESK_T.set(now);
      }
@@ -3678,7 +3694,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      if DESK_HIDE.swap(desk, Relaxed) != desk {
          bar_anim(hwnd);
      }
-@@ -2828,7 +3212,7 @@ thread_local! {
+@@ -2828,7 +3221,7 @@ thread_local! {
  /// The dock is in the way of the window in front (one dragged down under it): it hides like over the
  /// desktop and comes back when the pointer touches the bottom edge.
  unsafe fn dock_covered() -> bool {
@@ -3687,7 +3703,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
          return false;
      }
      let fg = GetForegroundWindow();
-@@ -2951,6 +3335,10 @@ unsafe fn fill(dc: HDC, r: RECT, c: u32, rad: i32) {
+@@ -2951,6 +3344,10 @@ unsafe fn fill(dc: HDC, r: RECT, c: u32, rad: i32) {
      if w <= 0.0 || h <= 0.0 {
          return;
      }
@@ -3698,7 +3714,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      let mut g: *mut GpGraphics = null_mut();
      if rad <= 0 || GdipCreateFromHDC(dc, &mut g) != 0 || g.is_null() {
          let b = CreateSolidBrush(c);
-@@ -3064,6 +3452,11 @@ thread_local! {
+@@ -3064,6 +3461,11 @@ thread_local! {
  
  /// Repaints (GDI+, the costly part) only when something shown changed; `tick`: every 10th tick anyway as a safety net.
  unsafe fn repaint_if_changed(hwnd: HWND, tick: bool) {
@@ -3710,7 +3726,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      let (last, quiet) = SIG.get();
      let s = view_sig();
      if s != last || (tick && quiet >= 10) {
-@@ -3097,6 +3490,7 @@ unsafe extern "system" fn win_event(_: windows_sys::Win32::UI::Accessibility::HW
+@@ -3097,6 +3499,7 @@ unsafe extern "system" fn win_event(_: windows_sys::Win32::UI::Accessibility::HW
              if w == GetForegroundWindow() { tray_foreground_changed(w, pid); }
              if pid == windows_sys::Win32::System::Threading::GetCurrentProcessId() { return; }
              island::wake(); // back on top of the newly active app at once
@@ -3718,7 +3734,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
              fs_update(bar); // EVENT_SYSTEM_FOREGROUND: the active button and fullscreen may change
              true
          }
-@@ -3114,7 +3508,7 @@ unsafe fn view_sig() -> u64 {
+@@ -3114,7 +3517,7 @@ unsafe fn view_sig() -> u64 {
      use std::hash::{Hash, Hasher};
      let mut h = std::collections::hash_map::DefaultHasher::new();
      BTNS.with_borrow(|b| b.iter().for_each(|b| (b.pin, b.icon as usize, &b.title, b.wins.iter().map(|&w| (w as usize, IsIconic(w))).collect::<Vec<_>>()).hash(&mut h)));
@@ -3727,7 +3743,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      PINS.with_borrow(|pins| pins.iter().for_each(|p| (p.icon as usize, p.file_manager).hash(&mut h)));
      TAPPS.with_borrow(|t| t.iter().for_each(|x| (x.hwnd as usize, x.uid, x.icon as usize, x.hidden, &x.tip).hash(&mut h)));
      h.finish()
-@@ -3128,7 +3522,8 @@ unsafe fn clock_texts_of(locale: u32) -> (String, String) {
+@@ -3128,7 +3531,8 @@ unsafe fn clock_texts_of(locale: u32) -> (String, String) {
      let mut t: SYSTEMTIME = zeroed();
      GetLocalTime(&mut t);
      let (mut a, mut b) = ([0u16; 40], [0u16; 40]);
@@ -3737,7 +3753,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      let m = GetDateFormatW(locale, 1, &t, null(), b.as_mut_ptr(), 40).max(1) as usize - 1; // DATE_SHORTDATE
      (String::from_utf16_lossy(&a[..n]), String::from_utf16_lossy(&b[..m]))
  }
-@@ -3283,6 +3678,11 @@ unsafe fn bg_layer(wdc: HDC, cr: RECT) -> HDC {
+@@ -3283,6 +3687,11 @@ unsafe fn bg_layer(wdc: HDC, cr: RECT) -> HDC {
      bmp = CreateCompatibleBitmap(wdc, cr.right, h);
      SelectObject(dc, bmp); // the DC's first bitmap is the stock 1x1 one: nothing to give back
      BG.set((dc, bmp, key));
@@ -3749,7 +3765,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      // frosted-glass look: a hairline on top, a faint light catch under it, then the panel colour fading in
      let lit = mix(pal().bg, pal().text, 0.045);
      if vert() {
-@@ -3316,7 +3716,9 @@ fn bar_fonts_key(scale: f32, ui: &str, icon: &str, icon_size: u8) -> u64 {
+@@ -3316,7 +3725,9 @@ fn bar_fonts_key(scale: f32, ui: &str, icon: &str, icon_size: u8) -> u64 {
  unsafe fn bar_fonts() -> [HFONT; 4] {
      let icon_size = i18n::style::icon_size();
      let pct = match opt(Opt::FontPct) { 0 => 100, p => p as i32 }; // text only (#240)
@@ -3760,7 +3776,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      let (fonts, k) = FONTS.get();
      if k == key {
          return fonts;
-@@ -3325,9 +3727,9 @@ unsafe fn bar_fonts() -> [HFONT; 4] {
+@@ -3325,9 +3736,9 @@ unsafe fn bar_fonts() -> [HFONT; 4] {
          DeleteObject(f);
      });
      let (face, gface) = (wide(ui_face()), wide(winrust_common::style::icon_face()));
@@ -3773,7 +3789,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      FONTS.set((fonts, key));
      fonts
  }
-@@ -3411,6 +3813,7 @@ pub(crate) fn bar_alpha() -> u8 {
+@@ -3411,6 +3822,7 @@ pub(crate) fn bar_alpha() -> u8 {
  }
  
  unsafe fn paint(hwnd: HWND) {
@@ -3781,7 +3797,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      let mut ps: PAINTSTRUCT = zeroed();
      let wdc = BeginPaint(hwnd, &mut ps);
      let mut cr: RECT = zeroed();
-@@ -3419,11 +3822,22 @@ unsafe fn paint(hwnd: HWND) {
+@@ -3419,11 +3831,22 @@ unsafe fn paint(hwnd: HWND) {
      BUSY.set(false);
      let alpha = bar_alpha();
      let dc = CreateCompatibleDC(wdc);
@@ -3808,7 +3824,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      SetBkMode(dc, TRANSPARENT as i32);
      let [f_txt, f_small, f_glyph, f_bold] = bar_fonts();
      let of = SelectObject(dc, f_txt);
-@@ -3434,6 +3848,15 @@ unsafe fn paint(hwnd: HWND) {
+@@ -3434,6 +3857,15 @@ unsafe fn paint(hwnd: HWND) {
          paint_vert(dc, cr, [f_txt, f_small, f_glyph, f_bold]);
          break 'horiz;
      }
@@ -3824,7 +3840,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      let l = layout(cr.right);
      let fg = GetForegroundWindow();
      let (top, bot) = (sc(4), h - sc(4));
-@@ -3597,7 +4020,11 @@ unsafe fn paint(hwnd: HWND) {
+@@ -3597,7 +4029,11 @@ unsafe fn paint(hwnd: HWND) {
      text(dc, &dt, RECT { left: cb.left, top: mid - sc(1), right: cb.right, bottom: cb.bottom }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
      }
  
@@ -3837,7 +3853,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      SelectObject(dc, of);
      SelectObject(dc, old);
      DeleteObject(bmp);
-@@ -3850,27 +4277,7 @@ unsafe fn app_menu(hwnd: HWND, h: i32) {
+@@ -3850,27 +4286,7 @@ unsafe fn app_menu(hwnd: HWND, h: i32) {
              Some(A::Start) => fly::start_toggle(&launch),
              Some(A::Monitor) => wins.iter().for_each(|&w| next_monitor(w)),
              Some(A::Close) => wins.iter().for_each(|&w| close_window(w)),
@@ -3866,7 +3882,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
              None => {}
          }
          InvalidateRect(BAR.load(Relaxed) as HWND, null(), 0);
-@@ -4383,6 +4790,7 @@ fn pill_text(q: &str) -> String {
+@@ -4383,6 +4799,7 @@ fn pill_text(q: &str) -> String {
  }
  
  unsafe fn click(h: i32, left: bool, mid: bool) {
@@ -3874,7 +3890,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
      match h {
          // the wide pill is a search field itself: typing goes into it, the results open over it (#228)
          SEARCH if left && lead_keys().iter().filter(|&&k| k == SEARCH).count() > 1 => {
-@@ -4426,8 +4834,13 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
+@@ -4426,8 +4843,13 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
          LANG if left => lang_menu(BAR.load(Relaxed) as HWND),
          LANG => next_lang(BAR.load(Relaxed) as HWND, false),
          WIFI_I => fly::toggle_click(if left { fly::Kind::Quick } else { fly::Kind::Wifi }), // right click: the network list
@@ -3889,7 +3905,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
          CLOCK => {
              // right click: like Windows 11, a menu with the date and time and notification settings (#126)
              let items = vec![
-@@ -4480,6 +4893,12 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
+@@ -4480,6 +4902,12 @@ unsafe fn click(h: i32, left: bool, mid: bool) {
                          (p.file_manager, p.lnk.clone())
                      }));
                      if let Some((manager, lnk)) = launch {
@@ -3902,7 +3918,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
                          if manager {
                              if let Some(exe) = file_manager::replacement() { open_file_manager(&exe, false); }
                          } else {
-@@ -4547,6 +4966,8 @@ unsafe fn tip_cx(l: &Layout, h: i32) -> i32 {
+@@ -4547,6 +4975,8 @@ unsafe fn tip_cx(l: &Layout, h: i32) -> i32 {
      // along the bar: screen x for a bottom bar, screen y for a side bar
      (if vert() { 0 } else { bar_x_w().0 }) + match h {
          GEAR => l.gear_x + sc(GEAR_X.1 / 2),
@@ -3911,7 +3927,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
          SEARCH | TASKVIEW => l.lead_pos(h).unwrap_or(l.x0) + l.bw / 2,
          CLOCK => (l.clock.0 + l.clock.1) / 2,
          SHOWDESK => l.clock.1 + sc(3),
-@@ -4618,6 +5039,34 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4618,6 +5048,34 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
          }
          WM_PAINT => paint(hwnd),
          WM_ERASEBKGND => return 1,
@@ -3946,7 +3962,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
          WM_TIMER if wp == 2 => {
              KillTimer(hwnd, 2);
              let h = HOT.get();
-@@ -4632,6 +5081,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4632,6 +5090,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
          }
          WM_TIMER if wp == 6 => hide_tip(hwnd), // the volume readout after a wheel turn
          WM_TIMER if wp == 3 => fs_update(hwnd),
@@ -3954,7 +3970,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
          WM_TIMER if wp == 7 => {
              KillTimer(hwnd, 7);
              let (tid, before, next) = LANG_TRY.get();
-@@ -4669,15 +5119,24 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4669,15 +5128,24 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
          ALT_UP if wp == 2 => alt_close(SW.with_borrow(|(_, i)| *i)),
          ALT_UP => alt_done(wp == 1),
          TOAST => {
@@ -3982,7 +3998,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
          VOLKEY => {
              if wp == 2 { toggle_mute() } else { add_volume(if wp == 0 { 4 } else { -4 }) }
              KillTimer(hwnd, 2);
-@@ -4733,15 +5192,20 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4733,15 +5201,20 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
              let mut tme = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
              TrackMouseEvent(&mut tme);
              if HOT.replace(h) != h {
@@ -4004,7 +4020,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
              HOT.set(-1);
              InvalidateRect(hwnd, null(), 0);
          }
-@@ -4807,7 +5271,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -4807,7 +5280,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
                  place(hwnd);
              }
          }
@@ -4020,7 +4036,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
          WM_SETTINGCHANGE if wp == SPI_SETWORKAREA as usize => {
              if work_area_drifted() && may_fix_drift() { place(hwnd); }
          }
-@@ -4851,10 +5322,17 @@ fn main() {
+@@ -4851,10 +5331,17 @@ fn main() {
              screenshot();
              return;
          }
@@ -4039,7 +4055,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
              let (mut tok, mut inp): (usize, GdiplusStartupInput) = (0, zeroed());
              inp.GdiplusVersion = 1;
              GdiplusStartup(&mut tok, &inp, null_mut());
-@@ -4876,6 +5354,9 @@ fn main() {
+@@ -4876,6 +5363,9 @@ fn main() {
                  let sub = tf!("Запущено · {}", "Running · {}", ja: "実行中 · {}", pt: "Em execução · {}", zh: "运行中 · {}", es: "En ejecución · {}", de: "Aktiv · {}", fr: "En cours · {}", tr: "Çalışıyor · {}", tw: "執行中 · {}", windows_ru(3));
                  fly::menu(GetSystemMetrics(SM_CXSCREEN) / 2, Some((null_mut(), "\u{E8A5}", "Notepad".into(), sub)), items, |_| {});
                  fly::menu_closer(|_| {});
@@ -4049,7 +4065,7 @@ index b42f0d9ea6697adfbdff87a217bd8fadd771f666..a9d91e67e66e33fff0750d225974d2f6
              } else {
                  fly::toggle(if p == "wifi" { fly::Kind::Wifi } else { fly::Kind::Quick });
              }
-@@ -4905,6 +5386,7 @@ fn main() {
+@@ -4905,6 +5395,7 @@ fn main() {
          let (mut gtok, mut gin): (usize, GdiplusStartupInput) = (0, zeroed());
          gin.GdiplusVersion = 1;
          GdiplusStartup(&mut gtok, &gin, null_mut()); // anti-aliased shapes; fill() falls back to GDI if this failed

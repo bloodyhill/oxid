@@ -383,6 +383,15 @@ mod tests {
     }
 
     #[test]
+    fn a_maximized_window_without_any_frame_is_in_full_screen() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{WS_CAPTION, WS_MAXIMIZE, WS_POPUP, WS_THICKFRAME, WS_VISIBLE};
+        assert!(crate::bare(WS_VISIBLE | WS_MAXIMIZE)); // a browser's video: maximized, title and border gone
+        assert!(crate::bare(WS_VISIBLE | WS_POPUP));
+        assert!(!crate::bare(WS_VISIBLE | WS_MAXIMIZE | WS_THICKFRAME)); // frameless by design, maximized: an app
+        assert!(!crate::bare(WS_VISIBLE | WS_MAXIMIZE | WS_CAPTION | WS_THICKFRAME)); // an ordinary maximized window
+    }
+
+    #[test]
     fn a_foot_runs_from_the_tabs_side_to_the_edge() {
         let f = 27.0;
         assert_eq!(foot_cover(0.5, 0.5, f), 0.0); // the upper outer corner: open
