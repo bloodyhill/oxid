@@ -74,6 +74,11 @@ pub(crate) fn short_lang(label: &str) -> String {
     }
 }
 
+/// Where the notch's top edge is, while it is on screen.
+pub(crate) unsafe fn top() -> Option<i32> {
+    ST.with_borrow(|s| s.shown.then(|| GetSystemMetrics(SM_CYSCREEN) - s.h))
+}
+
 /// The pointer is on the notch: pointing at it stands the dock up, like the screen's edge under it.
 pub(crate) unsafe fn under(pt: POINT) -> bool {
     ST.with_borrow(|s| {
@@ -408,6 +413,14 @@ mod tests {
         assert!(!wanted(false, false, true, false)); // the dock is down
         assert!(!wanted(false, true, true, true)); // an area of the screen is being picked
         assert!(!wanted(false, true, false, false)); // WinRust's own bar has no such corner
+    }
+
+    #[test]
+    fn a_readout_keeps_to_what_is_on_screen() {
+        let y = crate::tip_resting_y;
+        assert_eq!(y(true, Some(2322), 2400, 74, 18), None); // the dock is up: over its own symbol, as ever
+        assert_eq!(y(false, Some(2322), 2400, 74, 18), Some(2230)); // the dock is down: right above the notch
+        assert_eq!(y(false, None, 2400, 74, 18), Some(2308)); // a film has the screen: at its bottom edge
     }
 
     #[test]
