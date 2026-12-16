@@ -298,7 +298,9 @@ pub(crate) unsafe fn corner_place(bar: HWND) {
     GetWindowRect(bar, &mut b);
     // Not while a region of the screen is being picked either: the corner was raised over the dimmed screen again
     // every second, so a selection begun in it (the dock's right end, say) showed the desktop instead.
-    if full || IsWindowVisible(bar) == 0 || !crate::mac_dock() || crate::clip::running() {
+    // Nor over an app that reaches under the dock: a click beside the dock is a click in that app (a player's
+    // buttons are in that corner), not "show the desktop".
+    if full || IsWindowVisible(bar) == 0 || !crate::mac_dock() || crate::clip::running() || (floats() && app_under(bar)) {
         ShowWindow(c, SW_HIDE);
         return;
     }
@@ -355,10 +357,16 @@ pub(crate) unsafe fn fit_app(w: HWND) {
 /// The dock lies over an app that fills the screen and is set to get out of its way: the topmost window that
 /// reaches under the dock is such a maximized one.
 pub(crate) unsafe fn covered(bar: HWND) -> bool {
-    use windows_sys::Win32::Graphics::Dwm::DwmGetWindowAttribute;
     if !floats() || i18n::style::glass_cfg().float || i18n::style::autohide() {
         return false;
     }
+    app_under(bar)
+}
+
+/// The topmost window that reaches under the dock is an app that fills the screen (maximized and set to, or snapped
+/// to a side): what shows around the dock is the app, not the desktop.
+pub(crate) unsafe fn app_under(bar: HWND) -> bool {
+    use windows_sys::Win32::Graphics::Dwm::DwmGetWindowAttribute;
     let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
     let top = sh - bar_h() - dock_gap();
     let (x, bw) = bar_x_w();

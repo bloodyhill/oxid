@@ -54,8 +54,10 @@ own. Everything WinRust's bar does still works.
   and controls, or the time and date, and buttons for mute, the next sound output, a screenshot and a timer.
   It closes when the pointer leaves or lies still for five seconds, and it stays away over a full-screen app.
 - **Print Screen starts with the area.** Draw the part of the screen to copy; the whole screen at once is a
-  switch in Bar settings.
+  switch in Bar settings. A notice follows the picture: click it to mark the picture up in Snipping Tool
+  before you paste or send it.
 - **Show the desktop** with a click in the empty bottom right corner. Click again and your windows are back.
+  Not over an app that reaches under the dock or fills the screen: that corner is the app's.
 - **Real names and icons.** Store apps show their own logo and the name they have in the Start menu.
 - **Shortcuts** (the "Oxid shortcuts" mod): `Win+Alt+N` next window of the app in front, `Win+Alt+H` hide the
   others, `Ctrl+Alt+Q` quit the app with all its windows.

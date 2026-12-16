@@ -392,6 +392,15 @@ mod tests {
     }
 
     #[test]
+    fn a_screenshot_opens_in_snipping_tool_then_paint() {
+        let app = |class: &str, id: &str| (class.to_string(), id.to_string());
+        let all = [app("AppXphotos", "Microsoft.Windows.Photos_8wekyb3d8bbwe!App"), app("AppXpaint", "Microsoft.Paint_8wekyb3d8bbwe!App"), app("AppXsnip", "Microsoft.ScreenSketch_8wekyb3d8bbwe!App")];
+        assert_eq!(crate::shot::editor_class(&all).as_deref(), Some("AppXsnip"));
+        assert_eq!(crate::shot::editor_class(&all[..2]).as_deref(), Some("AppXpaint"));
+        assert_eq!(crate::shot::editor_class(&all[..1]), None); // a viewer is no editor: the file's own "edit" then
+    }
+
+    #[test]
     fn a_foot_runs_from_the_tabs_side_to_the_edge() {
         let f = 27.0;
         assert_eq!(foot_cover(0.5, 0.5, f), 0.0); // the upper outer corner: open
