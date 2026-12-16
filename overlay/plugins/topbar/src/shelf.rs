@@ -401,6 +401,16 @@ mod tests {
     }
 
     #[test]
+    fn the_desktop_corner_is_there_with_the_dock_but_not_in_full_screen() {
+        let wanted = crate::mac::corner_wanted;
+        assert!(wanted(false, true, true, false)); // the dock is up, over the desktop or over a maximized app
+        assert!(!wanted(true, true, true, false)); // a film has the screen: that corner is its "leave full screen"
+        assert!(!wanted(false, false, true, false)); // the dock is down
+        assert!(!wanted(false, true, true, true)); // an area of the screen is being picked
+        assert!(!wanted(false, true, false, false)); // WinRust's own bar has no such corner
+    }
+
+    #[test]
     fn a_foot_runs_from_the_tabs_side_to_the_edge() {
         let f = 27.0;
         assert_eq!(foot_cover(0.5, 0.5, f), 0.0); // the upper outer corner: open

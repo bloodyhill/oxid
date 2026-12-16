@@ -263,6 +263,12 @@ unsafe extern "system" fn corner_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
     }
 }
 
+/// The corner is there whenever the dock is up, over the desktop and over an app alike (a maximized one that reaches
+/// under the dock too: "show the desktop" is wanted most from inside an app). Only full screen keeps it away.
+pub(crate) fn corner_wanted(full_screen: bool, dock_up: bool, dock: bool, picking: bool) -> bool {
+    dock && dock_up && !full_screen && !picking
+}
+
 pub(crate) unsafe fn corner_hide() {
     let c = CORNER.load(Relaxed) as HWND;
     if !c.is_null() {
@@ -293,14 +299,14 @@ pub(crate) unsafe fn corner_place(bar: HWND) {
         CORNER.store(c as isize, Relaxed);
     }
     let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-    let full = crate::FULLSCREEN.load(Relaxed); // the bar's own test: it is out of the way then too
+    // the bar's own test (it is out of the way then too), and a look of its own: the bar's settles for a moment
+    // first, and a click in that moment would be the film's
+    let full = crate::FULLSCREEN.load(Relaxed) || crate::fullscreen_now(bar);
     let mut b: RECT = zeroed();
     GetWindowRect(bar, &mut b);
     // Not while a region of the screen is being picked either: the corner was raised over the dimmed screen again
     // every second, so a selection begun in it (the dock's right end, say) showed the desktop instead.
-    // Nor over an app that reaches under the dock: a click beside the dock is a click in that app (a player's
-    // buttons are in that corner), not "show the desktop".
-    if full || IsWindowVisible(bar) == 0 || !crate::mac_dock() || crate::clip::running() || (floats() && app_under(bar)) {
+    if !corner_wanted(full, IsWindowVisible(bar) != 0, crate::mac_dock(), crate::clip::running()) {
         ShowWindow(c, SW_HIDE);
         return;
     }
