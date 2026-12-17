@@ -95,7 +95,7 @@ index 92c9dfdcdd705269fae580de3e07d065082c2a60..dc459e4c7c766554179dbfedb3d0fdab
      if elevated() {
          let mut cmdline = quoted_arg(&exe.to_string_lossy());
 diff --git a/common/src/style.rs b/common/src/style.rs
-index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..d2c799c5fde9c7b1185b5d4f32b4a15e7d814158 100644
+index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..62a923fca6dcfdeaed27b11fb1ef21a7c72c9e2c 100644
 --- a/common/src/style.rs
 +++ b/common/src/style.rs
 @@ -21,9 +21,10 @@ pub enum Style {
@@ -170,7 +170,7 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..d2c799c5fde9c7b1185b5d4f32b4a15e
      let Some(o) = custom_colors() else { return base };
      // one leaked copy per (style, overrides): a handful at most, and pal() has to hand out a reference
      static CACHE: std::sync::Mutex<Vec<(usize, [u32; 7], &'static Pal)>> = std::sync::Mutex::new(Vec::new());
-@@ -449,6 +460,194 @@ fn custom_pal(base: &Pal, o: [u32; 7]) -> Pal {
+@@ -449,6 +460,216 @@ fn custom_pal(base: &Pal, o: [u32; 7]) -> Pal {
  }
  
  /// Names of the colours the user can set, in the order of `Pal`'s fields (bg, line, hover, active, accent, text, dim).
@@ -219,7 +219,7 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..d2c799c5fde9c7b1185b5d4f32b4a15e
 +    pub round: u8,
 +}
 +
-+pub const GLASS_DEFAULT: GlassCfg = GlassCfg { liquid: true, tint: 35, clarity: 35, appearance: 1, search: 1, taskview: true, bell: true, fill: false, float: false, shelf: true, icon: 0, dock: 0, favorites: true, rows: 2, dots: true, seconds: false, font: 0, round: 60 };
++pub const GLASS_DEFAULT: GlassCfg = GlassCfg { liquid: true, tint: 35, clarity: 35, appearance: 2, search: 1, taskview: true, bell: true, fill: false, float: false, shelf: true, icon: 0, dock: 0, favorites: true, rows: 2, dots: true, seconds: false, font: 0, round: 60 };
 +
 +/// The sizes the settings offer for the dock's app icons and for its height, logical px: XS to XL.
 +pub const DOCK_ICONS: [u8; 5] = [24, 28, 32, 35, 38];
@@ -248,6 +248,28 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..d2c799c5fde9c7b1185b5d4f32b4a15e
 +
 +pub fn glass_file() -> Option<PathBuf> {
 +    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("glass.txt"))
++}
++
++/// %ProgramData%\WinRust\oxid-welcome.txt: the welcome page of Oxid's settings has been shown.
++pub fn welcome_file() -> Option<PathBuf> {
++    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("WinRust").join("oxid-welcome.txt"))
++}
++
++/// A first install: the welcome page was never shown and nothing has been chosen yet. Settings from before the page
++/// existed count as chosen, so an update does not greet somebody who has been here for a while.
++pub fn welcome_due() -> bool {
++    welcome_due_of(welcome_file().is_some_and(|p| p.exists()), glass_file().is_some_and(|p| p.exists()))
++}
++pub fn welcome_due_of(shown: bool, chosen: bool) -> bool {
++    !shown && !chosen
++}
++
++/// Remembers that the welcome page was shown.
++pub fn welcome_seen() {
++    if let Some(p) = welcome_file().filter(|p| !p.exists()) {
++        let _ = std::fs::create_dir_all(p.parent().unwrap());
++        let _ = std::fs::write(p, "1");
++    }
 +}
 +
 +pub fn parse_glass(text: &str) -> GlassCfg {
@@ -365,7 +387,7 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..d2c799c5fde9c7b1185b5d4f32b4a15e
  pub const COLOR_NAMES: [&str; 7] = ["bg", "line", "hover", "active", "accent", "text", "dim"];
  
  fn colors_file() -> Option<PathBuf> {
-@@ -586,7 +785,8 @@ fn themes_file() -> Option<PathBuf> {
+@@ -586,7 +807,8 @@ fn themes_file() -> Option<PathBuf> {
  
  /// The saved templates, oldest first.
  pub fn themes() -> Vec<Theme> {
@@ -375,7 +397,7 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..d2c799c5fde9c7b1185b5d4f32b4a15e
  }
  
  pub fn save_themes(t: &[Theme]) {
-@@ -619,7 +819,7 @@ pub fn card() -> u32 {
+@@ -619,7 +841,7 @@ pub fn card() -> u32 {
  
  /// Text and glyphs drawn on an accent fill.
  pub fn on_accent() -> u32 {
@@ -384,7 +406,7 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..d2c799c5fde9c7b1185b5d4f32b4a15e
  }
  
  /// `a` moved toward `b` by `t` (0..1), per channel.
-@@ -723,15 +923,71 @@ pub fn sans_face() -> &'static str {
+@@ -723,15 +945,71 @@ pub fn sans_face() -> &'static str {
      F.get_or_init(|| if font_file("SegUIVar.ttf") { "Segoe UI Variable Text" } else { "Segoe UI" })
  }
  
@@ -3737,7 +3759,7 @@ index d918c31dd3bdf5a9a0c33da50bda172401cad2fe..78e88b152568a7497ec26b554a120a78
      }
  }
 diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
-index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..0163d8c69bf44ec26ea33e092fb86cc36dd512f8 100644
+index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..6af2d7c7bbc06810a9363a516295eded24c121bf 100644
 --- a/plugins/topbar/src/main.rs
 +++ b/plugins/topbar/src/main.rs
 @@ -29,6 +29,8 @@ mod fly;
@@ -4010,7 +4032,15 @@ index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..0163d8c69bf44ec26ea33e092fb86cc3
          TB_MSG.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
          SH_MSG.set(RegisterWindowMessageW(wide("SHELLHOOK").as_ptr()));
          SetProcessDPIAware();
-@@ -1509,6 +1605,9 @@ mod tests {
+@@ -1113,6 +1209,7 @@ fn main() {
+         hist::init(hwnd);
+         island::update(); // the Dynamic Island, when it is switched on
+         bar_anim(hwnd); // the bar slides in (it starts hidden above the screen)
++        mac::welcome(); // a first install of Oxid: its welcome page, once
+         SetTimer(hwnd, 3, 250, None); // fullscreen watch
+         windows_sys::Win32::UI::Accessibility::SetWinEventHook(0x000A, 0x000B, null_mut(), Some(snap_proc), 0, 0, 0); // EVENT_SYSTEM_MOVESIZESTART..END
+         // Foreground includes our own popups, so opening Start or another panel dismisses the tray.
+@@ -1509,6 +1606,9 @@ mod tests {
      #[test]
      fn system_group_is_as_wide_as_it_draws() {
          use super::*;

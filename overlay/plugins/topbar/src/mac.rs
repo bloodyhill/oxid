@@ -1050,3 +1050,15 @@ pub(crate) unsafe fn dib(wdc: HDC, w: i32, h: i32) -> (HBITMAP, *mut u32) {
     let bmp = CreateDIBSection(wdc, &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
     (bmp, bits as *mut u32)
 }
+
+/// A first install: opens the welcome page of Oxid's settings, once. The mark is written before the page opens, so a
+/// bar that starts again in the meantime does not open a second one. The page runs as the user, not as the
+/// administrator the bar is: the settings it writes have to stay the user's own files.
+pub(crate) unsafe fn welcome() {
+    if !crate::mac() || !i18n::style::welcome_due() {
+        return;
+    }
+    let Some(app) = std::env::current_exe().ok().map(|p| p.with_file_name("oxid-settings.exe")).filter(|p| p.exists()) else { return };
+    i18n::style::welcome_seen();
+    i18n::launch::executable_args(&app, &["--welcome"]);
+}

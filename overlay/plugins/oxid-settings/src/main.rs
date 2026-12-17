@@ -2,10 +2,15 @@
 //!
 //! Every change is written at once to %ProgramData%\WinRust (glass.txt, icon-size.txt and the accent in colors.txt);
 //! the bar re-reads those files every second and repaints, so the dock changes while the slider moves.
+//!
+//!   oxid-settings --welcome             opens on the welcome page (the bar does this once, after a first install)
+//!   oxid-settings --shot <file.png>     draws the window into a picture instead of opening it (with --welcome: that page)
 #![windows_subsystem = "windows"]
 
 use rust_glass::prelude::*;
 use winrust_common::style::{self as st, GlassCfg};
+
+mod welcome; // the first-run page
 
 /// The accent colours of macOS, as `colors.txt` writes them.
 const ACCENTS: [(&str, u32); 8] = [
@@ -39,6 +44,8 @@ struct Glass {
     logo_id: Option<ImageId>,
     wall_size: (f32, f32),
     page: usize,
+    /// The welcome page is up instead of the settings.
+    welcome: bool,
 }
 
 fn hex(c: u32) -> Color {
@@ -73,6 +80,24 @@ fn write_accent(i: usize) {
         let _ = std::fs::remove_file(p);
     } else {
         let _ = std::fs::write(p, lines.join("\n") + "\n");
+    }
+}
+
+/// The accents as a row of round swatches; a click picks one.
+fn swatches(ui: &mut Ui, accent: &mut usize) {
+    for (i, (name, c)) in ACCENTS.iter().enumerate() {
+        let r = ui.allocate_response(vec2(30.0, 30.0), Sense::Click);
+        if r.clicked() {
+            *accent = i;
+        }
+        let col = hex(*c);
+        let mut p = ui.painter();
+        p.fill(r.rect.shrink(3.0), Corner::Capsule, col);
+        if i == *accent {
+            p.stroke(r.rect, Corner::Capsule, 2.0, Color::WHITE.alpha(0.9));
+            p.icon(r.rect.center(), 14.0, Icon::Check, Color::WHITE);
+        }
+        r.on_hover_text(ui, name);
     }
 }
 
@@ -130,6 +155,7 @@ impl Glass {
             logo_id: None,
             wall_size: (16.0, 9.0),
             page: 0,
+            welcome: false,
         }
     }
 
@@ -270,7 +296,24 @@ impl App for Glass {
         }
 
         let before = (self.cfg, self.tint, self.clarity, self.appearance, self.round, self.font, self.icon, self.accent, self.search, self.fill, self.float);
+        if self.welcome {
+            self.welcome(ctx);
+        } else {
+            self.settings(ctx);
+        }
+        if before != (self.cfg, self.tint, self.clarity, self.appearance, self.round, self.font, self.icon, self.accent, self.search, self.fill, self.float) {
+            if before.7 != self.accent {
+                write_accent(self.accent);
+            }
+            self.save();
+        }
+    }
+}
 
+impl Glass {
+    /// The settings: a sidebar, the page it picks and the dock's preview under it.
+    fn settings(&mut self, ctx: &mut Context) {
+        let screen = ctx.screen;
         // the sidebar
         let side = rect(16.0, 16.0, 200.0, screen.height() - 32.0);
         Panel::new("side", side).padding(14.0).show(ctx, |ui| {
@@ -283,6 +326,10 @@ impl App for Glass {
             ui.secondary("Liquid Glass for WinRust");
             ui.space(14.0);
             nav_list(ui, &mut self.page, &[(Icon::Drop, "Appearance"), (Icon::Grid, "Dock"), (Icon::Home, "Start & Clock")]);
+            ui.space(10.0);
+            if ui.link("Welcome page").clicked() {
+                self.welcome = true;
+            }
         });
 
         let main = Rect { min: vec2(side.max.x + 16.0, 16.0), max: vec2(screen.max.x - 16.0, screen.max.y - 16.0) };
@@ -326,22 +373,7 @@ impl App for Glass {
                         });
                     });
                     section(ui, "Accent", |ui| {
-                        ui.horizontal(|ui| {
-                            for (i, (name, c)) in ACCENTS.iter().enumerate() {
-                                let r = ui.allocate_response(vec2(30.0, 30.0), Sense::Click);
-                                if r.clicked() {
-                                    accent = i;
-                                }
-                                let col = hex(*c);
-                                let mut p = ui.painter();
-                                p.fill(r.rect.shrink(3.0), Corner::Capsule, col);
-                                if i == accent {
-                                    p.stroke(r.rect, Corner::Capsule, 2.0, Color::WHITE.alpha(0.9));
-                                    p.icon(r.rect.center(), 14.0, Icon::Check, Color::WHITE);
-                                }
-                                r.on_hover_text(ui, name);
-                            }
-                        });
+                        ui.horizontal(|ui| swatches(ui, &mut accent));
                     });
                     section(ui, "Font", |ui| {
                         ui.add(Segmented::new(&mut font, &["Inter", "Segoe UI Variable", "Segoe UI"]).fit());
@@ -443,17 +475,31 @@ impl App for Glass {
 
         let area = Rect { min: vec2(main.min.x, main.max.y - preview_h), max: main.max };
         self.preview(ctx, area);
-
-        if before != (self.cfg, self.tint, self.clarity, self.appearance, self.round, self.font, self.icon, self.accent, self.search, self.fill, self.float) {
-            if before.7 != self.accent {
-                write_accent(self.accent);
-            }
-            self.save();
-        }
     }
 }
 
+/// Draws the window into a PNG without opening it: for the screenshots, and to look at a page while working on it.
+fn shot(file: &str, app: &mut Glass, (w, h): (f32, f32)) -> Result<(), String> {
+    let scale = 2.0;
+    let (pw, ph) = ((w * scale) as u32, (h * scale) as u32);
+    let mut host = rust_glass::headless::Headless::new(pw, ph, scale)?;
+    app.setup(&mut host.ctx);
+    host.settle(app, 3.0);
+    image::save_buffer(file, &host.pixels(), pw, ph, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
+}
+
 fn main() -> Result<(), String> {
-    let options = Options { title: "Oxid".into(), size: (820.0, 640.0), min_size: (700.0, 540.0), title_bar_follows_theme: true, icon: logo().map(|(width, height, rgba)| rust_glass::WindowIcon { width, height, rgba }), ..Default::default() };
-    run(options, Glass::load())
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut app = Glass::load();
+    // asked for, or nobody has been here yet: the bar opens the page after a first install, this covers its failing to
+    app.welcome = args.iter().any(|a| a == "--welcome") || st::welcome_due();
+    let size = if app.welcome { welcome::WINDOW } else { (820.0, 640.0) };
+    if let Some(file) = args.iter().position(|a| a == "--shot").and_then(|i| args.get(i + 1)) {
+        return shot(file, &mut app, size);
+    }
+    if app.welcome {
+        st::welcome_seen();
+    }
+    let options = Options { title: "Oxid".into(), size, min_size: (700.0, 540.0), title_bar_follows_theme: true, icon: logo().map(|(width, height, rgba)| rust_glass::WindowIcon { width, height, rgba }), ..Default::default() };
+    run(options, app)
 }

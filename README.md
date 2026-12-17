@@ -76,6 +76,10 @@ The installer swaps WinRust's `topbar.exe` for Oxid's (the stock one is kept nex
 the settings app, the Inter font and the shortcuts mod, and switches the bar's style to Oxid. Your previous style and
 colors are kept.
 
+After a first install a welcome page opens with the five choices that shape the dock most: light, dark or following
+Windows, the accent, the size, search, and whether maximized windows stop above the dock. It starts out the way
+that suits most people, so **Done** is enough. It is one click away later too (Oxid settings, Welcome page).
+
 **Uninstall:** double-click `uninstall.cmd`. The stock bar, your previous style and your colors come back.
 
 > [!WARNING]

@@ -18,7 +18,7 @@ if (Test-Path "$bar\topbar.stock.exe") {
 }
 Remove-Item "$bar\InterVariable.ttf", "$bar\oxid-settings.exe", "$bar\glass-settings.exe", "$bar\Inter-LICENSE.txt", "$bar\rust-glass-LICENSE-MIT.txt", "$bar\rust-glass-LICENSE-APACHE.txt" -ErrorAction SilentlyContinue
 Remove-Item "$bar\oxid-licenses" -Recurse -ErrorAction SilentlyContinue
-Remove-Item "$data\glass.txt", "$data\dock-apps.txt", "$data\dock-seen.txt" -ErrorAction SilentlyContinue
+Remove-Item "$data\glass.txt", "$data\dock-apps.txt", "$data\dock-seen.txt", "$data\oxid-welcome.txt" -ErrorAction SilentlyContinue
 Remove-Item "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Oxid.lnk", "$ModsDir\oxid.rhai", "$ModsDir\macos-feel.rhai" -ErrorAction SilentlyContinue
 # the style and the colors from before (builds from before Oxid had its name kept them as *.before-macos.txt)
 $style = @("$data\style.before-oxid.txt", "$data\style.before-macos.txt") | Where-Object { Test-Path $_ } | Select-Object -First 1
