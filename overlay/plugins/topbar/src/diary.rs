@@ -1,4 +1,6 @@
-//! A diary to look into a fault afterwards: `%ProgramData%\WinRust\oxid-diary.txt`. Windows keeps no record of a
+//! A diary to look into a fault afterwards: `%LOCALAPPDATA%\Oxid\diary.txt` (the user's own folder: the bar writes
+//! it with an administrator's rights and with normal ones, and a file one of them makes under ProgramData is closed
+//! to the other). Windows keeps no record of a
 //! Rust program that stops itself, nor of what takes the screen from a full-screen game, so the bar writes down:
 //! when it started and when it ended as it should; what stopped it when it stopped by itself (a panic's text and
 //! place, an exception's code and address); and, while a full-screen app is in front and for a moment after, every
@@ -16,7 +18,7 @@ fn file() -> Option<std::path::PathBuf> {
     if cfg!(test) && std::env::var_os("OXID_DIARY_STOP").is_none() {
         return None; // the tests leave the real diary alone
     }
-    std::env::var_os("ProgramData").map(|p| std::path::PathBuf::from(p).join("WinRust").join("oxid-diary.txt"))
+    std::env::var_os("LOCALAPPDATA").map(|p| std::path::PathBuf::from(p).join("Oxid").join("diary.txt"))
 }
 
 /// The newer part of a diary that grew past `cap` bytes: half of `cap`, from the start of a line.
@@ -94,6 +96,9 @@ unsafe extern "system" fn fault(p: *const Pointers) -> i32 {
 /// The bar starts: the diary is cut to size, the start is written down, and from here on what stops the bar is too.
 pub(crate) fn install() {
     if let Some(f) = file() {
+        if let Some(dir) = f.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
         if let Ok(text) = std::fs::read_to_string(&f) {
             if text.len() > CAP {
                 let _ = std::fs::write(&f, newer(&text, CAP));
@@ -201,15 +206,15 @@ mod tests {
     fn what_stops_the_bar_is_written_down() {
         for (how, want) in [("panic", "stopped by a panic in thread \"diary::tests::stops_on_purpose\": on purpose, in two lines at plugins\\topbar\\src\\diary.rs:"), ("fault", "stopped by exception 0xC0000005 at ")] {
             let dir = std::env::temp_dir().join(format!("oxid-diary-test-{}-{how}", std::process::id()));
-            std::fs::create_dir_all(dir.join("WinRust")).unwrap();
+            std::fs::create_dir_all(&dir).unwrap();
             let ended = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--ignored", "--exact", "diary::tests::stops_on_purpose", "--test-threads=1"])
                 .env("OXID_DIARY_STOP", how)
-                .env("ProgramData", &dir)
+                .env("LOCALAPPDATA", &dir)
                 .output()
                 .unwrap();
             assert!(!ended.status.success(), "{how}: it was to stop");
-            let text = std::fs::read_to_string(dir.join("WinRust").join("oxid-diary.txt")).unwrap_or_default();
+            let text = std::fs::read_to_string(dir.join("Oxid").join("diary.txt")).unwrap_or_default();
             let _ = std::fs::remove_dir_all(&dir);
             let lines: Vec<&str> = text.lines().collect();
             assert_eq!(lines.len(), 2, "{how}: {text}");
