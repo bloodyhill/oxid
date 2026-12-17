@@ -5,6 +5,7 @@
 //!
 //!   oxid-settings --welcome             opens on the welcome page (the bar does this once, after a first install)
 //!   oxid-settings --shot <file.png>     draws the window into a picture instead of opening it (with --welcome: that page)
+//!                                       --page <0..2> picks the page of the settings, --tall <height> a taller window
 #![windows_subsystem = "windows"]
 
 use rust_glass::prelude::*;
@@ -456,6 +457,43 @@ impl Glass {
                         }
                         ui.caption("Six apps a row: the ones pinned to Start, then the ones you open most. More pins than the rows hold add a row.");
                     });
+                    section(ui, "App list", |ui| {
+                        ui.spacing = 4.0;
+                        SettingsRow::new("Recent apps first").icon(Icon::Layers, Color::BLUE).show(ui, |ui| {
+                            let mut pick = match cfg.recent { 0 => 0, 1..=4 => 1, 5..=6 => 2, _ => 3 };
+                            ui.add(Segmented::new(&mut pick, &["Off", "4", "6", "8"]).width(200.0));
+                            cfg.recent = [0, 4, 6, 8][pick];
+                        });
+                        ui.caption(if cfg.recent == 0 { "The list runs from A to Z." } else { "Apps you just installed lead the list until you open them, then the ones you used last. The rest follows from A to Z." });
+                        ui.separator();
+                        SettingsRow::new("Mod store").icon(Icon::Download, Color::PURPLE).show(ui, |ui| {
+                            ui.add(Toggle::new(&mut cfg.store));
+                        });
+                        ui.caption("A row for WinRust's mod store at the top of Start. It needs WinRust's search.");
+                    });
+                    section(ui, "Side list", |ui| {
+                        ui.spacing = 4.0;
+                        SettingsRow::new("Places and tools beside the list").icon(Icon::Folder, Color::TEAL).show(ui, |ui| {
+                            let mut on = cfg.links != 0;
+                            ui.add(Toggle::new(&mut on));
+                            if on != (cfg.links != 0) {
+                                cfg.links = if on { st::START_LINKS_DEFAULT } else { 0 };
+                            }
+                        });
+                        if cfg.links != 0 {
+                            let half = st::START_LINKS.len().div_ceil(2);
+                            let mut links = cfg.links;
+                            ui.grid(2, 16.0, |ui, col| {
+                                for (i, link) in st::START_LINKS.iter().enumerate().filter(|(i, _)| (*i >= half) == (col == 1)) {
+                                    let mut on = links & (1 << i) != 0;
+                                    ui.checkbox(&mut on, link.1);
+                                    links = links & !(1 << i) | (on as u32) << i;
+                                }
+                            });
+                            cfg.links = links;
+                            ui.caption("Shown in this order. Start has room for ten. Search results take their place while you type.");
+                        }
+                    });
                     section(ui, "Clock", |ui| {
                         ui.spacing = 4.0;
                         SettingsRow::new("Show seconds").icon(Icon::Calendar, Color::RED).show(ui, |ui| {
@@ -495,7 +533,10 @@ fn main() -> Result<(), String> {
     app.welcome = args.iter().any(|a| a == "--welcome") || st::welcome_due();
     let size = if app.welcome { welcome::WINDOW } else { (820.0, 640.0) };
     if let Some(file) = args.iter().position(|a| a == "--shot").and_then(|i| args.get(i + 1)) {
-        return shot(file, &mut app, size);
+        // --page <n> [--tall <height>]: that page of the settings, in a window tall enough to see all of it
+        let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)?.parse::<f32>().ok());
+        app.page = arg("--page").map_or(0, |n| n as usize).min(2);
+        return shot(file, &mut app, (size.0, arg("--tall").unwrap_or(size.1)));
     }
     if app.welcome {
         st::welcome_seen();

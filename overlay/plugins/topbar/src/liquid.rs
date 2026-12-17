@@ -530,6 +530,10 @@ pub(crate) unsafe fn present(hwnd: HWND, dc: HDC, bits: *mut u32, w: i32, h: i32
     let t0 = std::time::Instant::now();
     finish(hwnd, bits, w, h);
     let frame = std::slice::from_raw_parts_mut(bits, (w * h) as usize);
+    if let Some(file) = PICTURE.get() {
+        picture(file, frame, w, h);
+        return; // never handed to Windows: the panel stays unseen and clicks pass through where it would be
+    }
     // the dock that lies down and stands up keeps its frame, to lean it without painting again
     let lean = TILT.with_borrow_mut(|t| {
         if t.hwnd != hwnd as isize {
@@ -553,6 +557,26 @@ pub(crate) unsafe fn present(hwnd: HWND, dc: HDC, bits: *mut u32, w: i32, h: i32
     let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
     UpdateLayeredWindow(hwnd, null_mut(), &dst, &size, dc, &src, 0, &blend, ULW_ALPHA);
     trace("present", t0, w, h);
+}
+
+/// `topbar --preview <panel>` with OXID_PREVIEW_SHOT=<file.bmp>: every frame is written to that file instead of
+/// being shown, and the panel does not take the keyboard, to look at a panel without one appearing.
+pub(crate) static PICTURE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// A frame as a 32-bit BMP, top row first (the alpha is the glass's own).
+fn picture(file: &std::path::Path, frame: &[u32], w: i32, h: i32) {
+    let bytes = frame.len() as u32 * 4;
+    let mut out = Vec::with_capacity(54 + bytes as usize);
+    out.extend_from_slice(b"BM");
+    for v in [54 + bytes, 0, 54, 40, w as u32, (-h) as u32] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(&[1, 0, 32, 0]); // one plane, 32 bits
+    for v in [0u32, bytes, 2835, 2835, 0, 0] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend(frame.iter().flat_map(|p| p.to_le_bytes()));
+    let _ = std::fs::write(file, out);
 }
 
 struct Tilt {

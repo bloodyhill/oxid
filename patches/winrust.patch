@@ -95,7 +95,7 @@ index 92c9dfdcdd705269fae580de3e07d065082c2a60..dc459e4c7c766554179dbfedb3d0fdab
      if elevated() {
          let mut cmdline = quoted_arg(&exe.to_string_lossy());
 diff --git a/common/src/style.rs b/common/src/style.rs
-index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..62a923fca6dcfdeaed27b11fb1ef21a7c72c9e2c 100644
+index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..5535bc2e244322b41b5b4013ee42320671ddb96e 100644
 --- a/common/src/style.rs
 +++ b/common/src/style.rs
 @@ -21,9 +21,10 @@ pub enum Style {
@@ -170,7 +170,7 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..62a923fca6dcfdeaed27b11fb1ef21a7
      let Some(o) = custom_colors() else { return base };
      // one leaked copy per (style, overrides): a handful at most, and pal() has to hand out a reference
      static CACHE: std::sync::Mutex<Vec<(usize, [u32; 7], &'static Pal)>> = std::sync::Mutex::new(Vec::new());
-@@ -449,6 +460,216 @@ fn custom_pal(base: &Pal, o: [u32; 7]) -> Pal {
+@@ -449,6 +460,261 @@ fn custom_pal(base: &Pal, o: [u32; 7]) -> Pal {
  }
  
  /// Names of the colours the user can set, in the order of `Pal`'s fields (bg, line, hover, active, accent, text, dim).
@@ -217,9 +217,51 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..62a923fca6dcfdeaed27b11fb1ef21a7
 +    pub font: u8,
 +    /// Dock corner roundness, 0 = square .. 100 = capsule.
 +    pub round: u8,
++    /// Start's list begins with this many recent apps: the newly installed, then the last used (0: A to Z only).
++    pub recent: u8,
++    /// The places and tools listed at the right of Start: one bit per entry of `START_LINKS` (0: no such list).
++    pub links: u32,
++    /// The mod store's row at the top of Start.
++    pub store: bool,
 +}
 +
-+pub const GLASS_DEFAULT: GlassCfg = GlassCfg { liquid: true, tint: 35, clarity: 35, appearance: 2, search: 1, taskview: true, bell: true, fill: false, float: false, shelf: true, icon: 0, dock: 0, favorites: true, rows: 2, dots: true, seconds: false, font: 0, round: 60 };
++/// What Start can list at its right, in the order shown: (symbol of the icon font, English, Russian, target).
++/// "folder:" targets are the user's own folders, "!" ones are the bar's own actions, the rest is opened as it is.
++/// A link's bit in `GlassCfg::links` is its place here: add new ones at the end.
++pub const START_LINKS: [(&str, &str, &str, &str); 22] = [
++    ("\u{EC50}", "File Explorer", "Проводник", "shell:MyComputerFolder"),
++    ("\u{E896}", "Downloads", "Загрузки", "folder:Downloads"),
++    ("\u{E8A5}", "Documents", "Документы", "folder:Documents"),
++    ("\u{EB9F}", "Pictures", "Изображения", "folder:Pictures"),
++    ("\u{EC4F}", "Music", "Музыка", "folder:Music"),
++    ("\u{E714}", "Videos", "Видео", "folder:Videos"),
++    ("\u{E713}", "Settings", "Параметры", "ms-settings:"),
++    ("\u{E719}", "Microsoft Store", "Microsoft Store", "ms-windows-store:"),
++    ("\u{E71D}", "Installed apps", "Установленные приложения", "ms-settings:appsfeatures"),
++    ("\u{E756}", "Terminal", "Терминал", "!term"),
++    ("\u{E9D9}", "Task Manager", "Диспетчер задач", "taskmgr.exe"),
++    ("\u{E9E9}", "Control Panel", "Панель управления", "control.exe"),
++    ("\u{E772}", "Device Manager", "Диспетчер устройств", "devmgmt.msc"),
++    ("\u{E774}", "Network", "Сеть", "ms-settings:network"),
++    ("\u{E945}", "Power options", "Электропитание", "powercfg.cpl"),
++    ("\u{EDA2}", "Disk Management", "Управление дисками", "diskmgmt.msc"),
++    ("\u{E977}", "Computer Management", "Управление компьютером", "compmgmt.msc"),
++    ("\u{E9F9}", "Event Viewer", "Просмотр событий", "eventvwr.msc"),
++    ("\u{E7F8}", "About this PC", "О системе", "ms-settings:about"),
++    ("\u{E706}", "Mobility Center", "Центр мобильности", "mblctr.exe"),
++    ("\u{E768}", "Run", "Выполнить", "!run"),
++    ("\u{E74D}", "Recycle Bin", "Корзина", "shell:RecycleBinFolder"),
++];
++/// The links a new install starts with: File Explorer, Downloads, Documents, Settings, Microsoft Store, Installed
++/// apps, Terminal and Task Manager.
++pub const START_LINKS_DEFAULT: u32 = 0b111_1100_0111;
++
++/// The links that are switched on, as places in `START_LINKS`.
++pub fn start_links(mask: u32) -> Vec<usize> {
++    (0..START_LINKS.len()).filter(|i| mask & (1 << i) != 0).collect()
++}
++
++pub const GLASS_DEFAULT: GlassCfg = GlassCfg { liquid: true, tint: 35, clarity: 35, appearance: 2, search: 1, taskview: true, bell: true, fill: false, float: false, shelf: true, icon: 0, dock: 0, favorites: true, rows: 2, dots: true, seconds: false, font: 0, round: 60, recent: 6, links: START_LINKS_DEFAULT, store: false };
 +
 +/// The sizes the settings offer for the dock's app icons and for its height, logical px: XS to XL.
 +pub const DOCK_ICONS: [u8; 5] = [24, 28, 32, 35, 38];
@@ -297,6 +339,9 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..62a923fca6dcfdeaed27b11fb1ef21a7
 +            "seconds" => c.seconds = n != 0,
 +            "font" => c.font = n.min(2) as u8,
 +            "round" => c.round = pct,
++            "recent" => c.recent = n.min(12) as u8,
++            "links" => c.links = n & ((1 << START_LINKS.len()) - 1),
++            "store" => c.store = n != 0,
 +            _ => {}
 +        }
 +    }
@@ -305,8 +350,8 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..62a923fca6dcfdeaed27b11fb1ef21a7
 +
 +pub fn glass_text(c: &GlassCfg) -> String {
 +    format!(
-+        "liquid={}\ntint={}\nclarity={}\nappearance={}\nsearch={}\ntaskview={}\nbell={}\nfill={}\nfloat={}\nshelf={}\nicon={}\ndock={}\nfavorites={}\nrows={}\ndots={}\nseconds={}\nfont={}\nround={}\n",
-+        c.liquid as u8, c.tint, c.clarity, c.appearance, c.search, c.taskview as u8, c.bell as u8, c.fill as u8, c.float as u8, c.shelf as u8, c.icon, c.dock, c.favorites as u8, c.rows, c.dots as u8, c.seconds as u8, c.font, c.round
++        "liquid={}\ntint={}\nclarity={}\nappearance={}\nsearch={}\ntaskview={}\nbell={}\nfill={}\nfloat={}\nshelf={}\nicon={}\ndock={}\nfavorites={}\nrows={}\ndots={}\nseconds={}\nfont={}\nround={}\nrecent={}\nlinks={}\nstore={}\n",
++        c.liquid as u8, c.tint, c.clarity, c.appearance, c.search, c.taskview as u8, c.bell as u8, c.fill as u8, c.float as u8, c.shelf as u8, c.icon, c.dock, c.favorites as u8, c.rows, c.dots as u8, c.seconds as u8, c.font, c.round, c.recent, c.links, c.store as u8
 +    )
 +}
 +
@@ -387,7 +432,7 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..62a923fca6dcfdeaed27b11fb1ef21a7
  pub const COLOR_NAMES: [&str; 7] = ["bg", "line", "hover", "active", "accent", "text", "dim"];
  
  fn colors_file() -> Option<PathBuf> {
-@@ -586,7 +807,8 @@ fn themes_file() -> Option<PathBuf> {
+@@ -586,7 +852,8 @@ fn themes_file() -> Option<PathBuf> {
  
  /// The saved templates, oldest first.
  pub fn themes() -> Vec<Theme> {
@@ -397,7 +442,7 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..62a923fca6dcfdeaed27b11fb1ef21a7
  }
  
  pub fn save_themes(t: &[Theme]) {
-@@ -619,7 +841,7 @@ pub fn card() -> u32 {
+@@ -619,7 +886,7 @@ pub fn card() -> u32 {
  
  /// Text and glyphs drawn on an accent fill.
  pub fn on_accent() -> u32 {
@@ -406,7 +451,7 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..62a923fca6dcfdeaed27b11fb1ef21a7
  }
  
  /// `a` moved toward `b` by `t` (0..1), per channel.
-@@ -723,15 +945,71 @@ pub fn sans_face() -> &'static str {
+@@ -723,15 +990,71 @@ pub fn sans_face() -> &'static str {
      F.get_or_init(|| if font_file("SegUIVar.ttf") { "Segoe UI Variable Text" } else { "Segoe UI" })
  }
  
@@ -478,8 +523,31 @@ index 5be255d3894760d97fea6bb5a5b5b98745ddf7bb..62a923fca6dcfdeaed27b11fb1ef21a7
  /// The icon font: Segoe Fluent Icons (Windows 11, same code points) or Segoe MDL2 Assets.
  pub fn icon_face() -> &'static str {
      static F: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
+@@ -825,6 +1148,22 @@ pub fn set_alttab_per_monitor(on: bool) {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn starts_links_and_recent_apps_are_kept_in_the_settings_file() {
++        let on: Vec<&str> = start_links(GLASS_DEFAULT.links).into_iter().map(|i| START_LINKS[i].1).collect();
++        assert_eq!(on, ["File Explorer", "Downloads", "Documents", "Settings", "Microsoft Store", "Installed apps", "Terminal", "Task Manager"]);
++        // a file from before these settings existed has them as a new install does
++        let old = parse_glass("liquid=0\nappearance=1\n");
++        assert_eq!((old.recent, old.links, old.store), (6, START_LINKS_DEFAULT, false));
++        let mine = GlassCfg { recent: 8, links: 0b101, store: true, ..GLASS_DEFAULT };
++        assert_eq!(parse_glass(&glass_text(&mine)), mine);
++        // a bit past the table is dropped, the list switched off stays off
++        assert_eq!(parse_glass("links=4294967295\n").links, (1 << START_LINKS.len()) - 1);
++        assert_eq!(parse_glass("links=0\nrecent=99\n").links, 0);
++        assert_eq!(parse_glass("recent=99\n").recent, 12);
++    }
++
++
+     #[test]
+     fn names_round_trip_and_junk_is_normal() {
+         for s in ALL {
 diff --git a/plugins/topbar/Cargo.toml b/plugins/topbar/Cargo.toml
-index 396426a18c7f0f58cc79829adf17a2089640d610..7432abfc234787ebdd78d8111c2184d3f949eabc 100644
+index 396426a18c7f0f58cc79829adf17a2089640d610..18c4e52768c372e872852676a6d8e7437b2595e8 100644
 --- a/plugins/topbar/Cargo.toml
 +++ b/plugins/topbar/Cargo.toml
 @@ -6,7 +6,8 @@ license = "MIT OR Apache-2.0"
@@ -488,7 +556,7 @@ index 396426a18c7f0f58cc79829adf17a2089640d610..7432abfc234787ebdd78d8111c2184d3
  winrust-common = { path = "../../common", features = ["audio"] }
 -windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_NetworkManagement_WiFi", "Win32_NetworkManagement_Ndis", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_DataExchange", "Win32_System_IO", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Time", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Controls_Dialogs", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_SystemServices", "Win32_UI_Input_Ime"] }
 +rust-glass = { path = "../../vendor/rust-glass" } # the macOS style's Liquid Glass (liquid.rs)
-+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Diagnostics_Debug", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_NetworkManagement_WiFi", "Win32_NetworkManagement_Ndis", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_DataExchange", "Win32_System_IO", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Time", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Controls_Dialogs", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_SystemServices", "Win32_UI_Input_Ime"] }
++windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Diagnostics_Debug", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Graphics_GdiPlus", "Win32_NetworkManagement_WiFi", "Win32_NetworkManagement_Ndis", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_System_DataExchange", "Win32_System_IO", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Power", "Win32_System_Registry", "Win32_System_Shutdown", "Win32_System_SystemInformation", "Win32_System_Time", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Controls_Dialogs", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_SystemServices", "Win32_UI_Input_Ime"] }
  # COM only where raw vtables would be long: master volume, .lnk targets, WMI
  windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Ole", "Win32_System_Rpc", "Win32_System_Wmi", "Win32_Graphics_Gdi", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_Storage_FileSystem", "Devices_Radios", "ApplicationModel", "UI_Notifications", "UI_Notifications_Management", "Foundation_Collections", "Media_Control", "Networking_Connectivity", "Networking_NetworkOperators"] }
  
@@ -1035,7 +1103,7 @@ index 8d925b3d3189020a90f36986245c5e1d5e0cba20..c690318198ff2de3ddd6cfa8d3279f2c
      TAPPS.with_borrow(|t| t.iter().for_each(|x| (x.hwnd as usize, x.uid, x.icon as usize, x.hidden, &x.tip).hash(&mut h)));
      h.finish()
 diff --git a/plugins/topbar/src/fly.rs b/plugins/topbar/src/fly.rs
-index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9750d0a81 100644
+index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..7d776a6d511229d6fc5f99232b6fecf736567283 100644
 --- a/plugins/topbar/src/fly.rs
 +++ b/plugins/topbar/src/fly.rs
 @@ -10,6 +10,7 @@ mod draw;
@@ -1046,7 +1114,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
  use calendar::*;
  use tiles::*;
  pub(crate) use menus::*;
-@@ -57,10 +58,11 @@ enum Act {
+@@ -57,10 +58,12 @@ enum Act {
      NoteOpen(u32), // read it in full (#339)
      NoteClear,
      App(usize), // index into the filtered list
@@ -1056,10 +1124,11 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
      Keyboard,   // the on-screen keyboard button in the Start search field
      Store,      // the mod store banner, always at the top of Start
 +    Fav(usize), // a favourite of Start's quick access row (macOS style): index into APPS
++    Link(u8),   // a place or a tool at the right of Start (macOS style): index into START_LINKS
  }
  
  struct Net {
-@@ -115,6 +117,10 @@ const READS_READY: u32 = WM_APP + 1;
+@@ -115,6 +118,10 @@ const READS_READY: u32 = WM_APP + 1;
  const WIFI_CHANGED: u32 = WM_APP + 2;
  const BRIGHTNESS_CHANGED: u32 = WM_APP + 3;
  static READ_TARGET: AtomicIsize = AtomicIsize::new(0);
@@ -1070,7 +1139,17 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
  const ROWS: usize = 10;
  const WM_APP_ICON: u32 = WM_APP + 20;
  const WM_APP_APPS: u32 = WM_APP + 21;
-@@ -399,18 +405,31 @@ fn rects(k: Kind) -> Vec<(RECT, Act)> {
+@@ -154,7 +161,8 @@ thread_local! {
+     static QUERY_GEN: Cell<u64> = const { Cell::new(0) };
+     static PINNED_GEN: Cell<u64> = const { Cell::new(0) };
+     static OPEN_GROUP_GEN: Cell<u64> = const { Cell::new(0) };
+-    static FILTER_CACHE: RefCell<Option<((u64, u64, u64, u64), Vec<usize>)>> = const { RefCell::new(None) };
++    static FILTER_CACHE: RefCell<Option<((u64, u64, u64, u64, u64), Vec<usize>, Seg)>> = const { RefCell::new(None) };
++    static SEG: Cell<Seg> = const { Cell::new(Seg { at: 0, n: 0, new: 0 }) }; // the recent apps in the list as it is shown
+     static SCROLL: Cell<usize> = const { Cell::new(0) };
+     static SELALL: Cell<bool> = const { Cell::new(false) }; // Ctrl+A in the search: the next key replaces the query
+     static ICONS: RefCell<HashMap<Vec<u16>, HICON>> = RefCell::new(HashMap::new()); // by path: the app list is reloaded and reordered
+@@ -399,18 +407,31 @@ fn rects(k: Kind) -> Vec<(RECT, Act)> {
              // a 3x3 grid of tiles; Wi-Fi, Bluetooth and the hotspot have a round "more" button in the corner (found first: act_at searches backwards)
              let mut v = vec![];
              for i in 0..TILES {
@@ -1110,11 +1189,22 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
              if BRIGHT.get() >= 0 {
                  v.push((r(64, y, w - 24, y + 40), Act::BrightSlide));
                  y += 44;
-@@ -473,8 +492,17 @@ fn rects(k: Kind) -> Vec<(RECT, Act)> {
-             if crate::opt(crate::Opt::NoStore) == 0 {
+@@ -470,11 +491,27 @@ fn rects(k: Kind) -> Vec<(RECT, Act)> {
+             let f = filtered();
+             let s = SCROLL.get();
+             let mut v: Vec<_> = (0..start_rows()).filter(|i| s + i < f.len()).map(|i| (app_rect(w, i), Act::App(s + i))).collect();
+-            if crate::opt(crate::Opt::NoStore) == 0 {
++            if store_on() {
                  v.push((r(20, 66, w - 20, 118), Act::Store));
              }
 -            v.extend((0..4u8).map(|i| (r(w - 16 - 4 * 44 + 44 * i as i32, h - 52, w - 16 - 4 * 44 + 44 * (i as i32 + 1) - 4, h - 12), Act::Power(i))));
++            if crate::mac() {
++                v.push((r(12, h - 54, (w - 16 - power_order().len() as i32 * 44 - 12).min(12 + 220), h - 10), Act::Settings("ms-settings:yourinfo"))); // who is signed in
++            }
++            if links_on() {
++                let top = fav_y() + fav_h() + LINK_PAD;
++                v.extend(links().into_iter().enumerate().map(|(j, i)| (r(w - SIDE_W, top + LINK_H * j as i32, w - 12, top + LINK_H * (j as i32 + 1)), Act::Link(i as u8))));
++            }
 +            let pw = power_order();
 +            let n = pw.len() as i32;
 +            v.extend(pw.iter().enumerate().map(|(i, &p)| (r(w - 16 - n * 44 + 44 * i as i32, h - 52, w - 16 - n * 44 + 44 * (i as i32 + 1) - 4, h - 12), Act::Power(p))));
@@ -1129,7 +1219,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
              v
          }
      }
-@@ -545,6 +573,17 @@ const MW: i32 = 272; // menu width
+@@ -545,6 +582,17 @@ const MW: i32 = 272; // menu width
  const MROW: i32 = 38;
  const MHEAD_H: i32 = 58;
  
@@ -1147,7 +1237,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
  /// Starts the fade-out of the open flyout (it stays as a ghost window until the fade ends).
  pub fn close() {
      let h = FH.replace(null_mut());
-@@ -588,6 +627,18 @@ fn opening_opacity(now: u64) -> f32 {
+@@ -588,6 +636,18 @@ fn opening_opacity(now: u64) -> f32 {
  unsafe fn anim_step(hw: HWND) {
      let now = now_ms();
      let (g, gt0, gpos) = GHOST.get();
@@ -1166,7 +1256,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
      if hw == g {
          let t = (now.saturating_sub(gt0) as f32 / 150.0).min(1.0);
          let q = t * t;
-@@ -629,7 +680,8 @@ pub(crate) fn move_over_pill(x: i32) {
+@@ -629,10 +689,18 @@ pub(crate) fn move_over_pill(x: i32) {
      let x = x.min(unsafe { GetSystemMetrics(SM_CXSCREEN) } - sc(size(Kind::Start).0) - sc(8)).max(sc(8));
      let y = FIN.get().1;
      FIN.set((x, y));
@@ -1176,7 +1266,17 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
  }
  
  // Re-evaluate visibility after the flyout transition, even if the fullscreen poll is asleep.
-@@ -658,7 +710,8 @@ pub(crate) fn move_to_bar(k: Kind, bar: RECT, top: bool) {
++/// `--preview start` with OXID_PREVIEW_TYPE: Start as it is with `q` typed.
++pub(crate) unsafe fn preview_type(q: &str) {
++    QUERY.set(q.to_string());
++    QUERY_GEN.set(QUERY_GEN.get().wrapping_add(1));
++    InvalidateRect(FH.get(), null(), 0);
++}
++
+ fn start_changed() {
+     let bar = BAR.load(Relaxed) as HWND;
+     if !bar.is_null() {
+@@ -658,7 +726,8 @@ pub(crate) fn move_to_bar(k: Kind, bar: RECT, top: bool) {
      let y = if unsafe { GetMonitorInfoW(MonitorFromRect(&bar, MONITOR_DEFAULTTONEAREST), &mut mi) } != 0 { y.max(mi.rcMonitor.top + sc(8)) } else { y };
      FIN.set((x, y));
      FIN_TOP.set(top);
@@ -1186,7 +1286,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
  }
  
  /// Preserve the monitor and the edge the flyout was attached to, including during its slide-in.
-@@ -669,9 +722,12 @@ unsafe fn resize_state_panel(hw: HWND, k: Kind) {
+@@ -669,9 +738,12 @@ unsafe fn resize_state_panel(hw: HWND, k: Kind) {
      let (x, y) = FIN.get();
      let y = if FIN_TOP.get() { y } else { y + r.bottom - h };
      FIN.set((x, y));
@@ -1201,7 +1301,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
  }
  
  unsafe fn begin_state_reads(hw: HWND, k: Kind) {
-@@ -697,6 +753,7 @@ pub fn toggle(k: Kind) {
+@@ -697,6 +769,7 @@ pub fn toggle(k: Kind) {
      // No debounce here: a Win press right after the panel closed (or while it is still fading out) must open it. The bar is
      // WS_EX_NOACTIVATE, so the click that closes the panel never comes back as a second toggle of its own.
      close();
@@ -1209,7 +1309,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
      unsafe {
          HV.with_borrow_mut(|m| m.retain(|k, _| *k < 1_000_000)); // flyout keys are >= 1_000_000: no stale glow from the last panel
          CTX.set(None);
-@@ -737,20 +794,29 @@ pub fn toggle(k: Kind) {
+@@ -737,20 +810,34 @@ pub fn toggle(k: Kind) {
              }
              _ => {}
          }
@@ -1223,6 +1323,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
 +            _ if crate::mac_dock() => { let (bx, bw) = crate::bar_x_w(); (bx + bw - w).min(sw - w - sc(8)).max(sc(8)) }
              _ => sw - w - sc(8),
          } };
++        let quiet = PREVIEW.load(Relaxed) && crate::liquid::PICTURE.get().is_some(); // drawn into a picture, not shown
          let class = wide("topbar_fly");
          // min/max, not clamp: a page taller than the screen (the bar page at 150 %) made clamp panic and the menu never
          // showed on a side bar (#271)
@@ -1233,6 +1334,10 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
 +        let hw = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | if glass { 0 } else { WS_EX_LAYERED }, class.as_ptr(), null(), WS_POPUP, x, if glass { fy } else { fy + sc(14) }, w, h, null_mut(), null_mut(), GetModuleHandleW(null()), null());
          if hw.is_null() { return; }
 -        SetLayeredWindowAttributes(hw, 0, 0, LWA_ALPHA); // starts invisible, anim_step fades it in
++        if quiet {
++            // nothing of it is on screen: the pointer and its wheel go to what is under it
++            SetWindowLongPtrW(hw, GWL_EXSTYLE, GetWindowLongPtrW(hw, GWL_EXSTYLE) | (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE) as isize);
++        }
 +        if glass {
 +            crate::mac_glass(hw); // also tells Windows not to round the window: the glass has its own corners
 +        } else {
@@ -1241,7 +1346,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
          if k == Kind::Start {
              // accept file drops (an app dragged onto the panel is added to Start); the bar may be elevated, so lift UIPI for them
              DragAcceptFiles(hw, 1);
-@@ -764,19 +830,26 @@ pub fn toggle(k: Kind) {
+@@ -764,19 +851,28 @@ pub fn toggle(k: Kind) {
          FIN.set((x, fy));
          FIN_TOP.set(at_top());
          T0.set(now_ms());
@@ -1265,12 +1370,15 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
 +            // until its once-a-second refresh came round: up to a second of nothing after the click.
              RedrawWindow(hw, null(), null_mut(), RDW_INVALIDATE | RDW_UPDATENOW);
          }
-         force_fg(hw);
+-        force_fg(hw);
++        if !quiet {
++            force_fg(hw);
++        }
 +        crate::liquid::note("open: focused");
          if matches!(k, Kind::Quick | Kind::Wifi | Kind::Cal) {
              SetTimer(hw, 1, 1000, None);
          }
-@@ -819,6 +892,7 @@ unsafe fn launch(i: usize) -> bool {
+@@ -819,6 +915,7 @@ unsafe fn launch(i: usize) -> bool {
  }
  
  unsafe fn run_act(a: Act, rect: RECT, x: i32) {
@@ -1278,7 +1386,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
      match a {
          Act::VolSlide | Act::BrightSlide => {
              if a == Act::BrightSlide {
-@@ -907,7 +981,7 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
+@@ -907,7 +1004,7 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
              }
          }
          Act::Mute => toggle_mute(),
@@ -1287,7 +1395,18 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
          Act::Menu(i) => {
              close();
              if let Some(pick) = MPICK.take() {
-@@ -1005,8 +1079,16 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
+@@ -926,6 +1023,10 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
+             close();
+         }
+         Act::Keyboard => touch_keyboard(), // the panel stays open: the keys go to its search field
++        Act::Link(i) => {
++            link_go(i as usize);
++            close();
++        }
+         Act::Store => {
+             if open_store() {
+                 close();
+@@ -1005,8 +1106,16 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
                  close();
              }
          }
@@ -1305,7 +1424,13 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
                  CONFIRM.set(p as i32); // first click only arms it
                  return;
              }
-@@ -1022,6 +1104,9 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
+@@ -1019,9 +1128,15 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
+                     // on its own thread: the call returns only after wake-up
+                     std::thread::spawn(sleep_now);
+                 }
++                // the macOS style with a Windows update waiting: the buttons say "Update and ...", and do that
++                2 if update_at_power() && crate::mac::power_with_update(true) => {}
++                3 if update_at_power() && crate::mac::power_with_update(false) => {}
                  2 => {
                      let _ = Command::new("shutdown").args(["/r", "/t", "0"]).creation_flags(NO_WINDOW).spawn();
                  }
@@ -1315,8 +1440,15 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
                  _ => {
                      let _ = Command::new("shutdown").args(["/s", "/t", "0"]).creation_flags(NO_WINDOW).spawn();
                  }
-@@ -1034,7 +1119,410 @@ pub use winrust_common::power::sleep_now;
+@@ -1032,9 +1147,480 @@ unsafe fn run_act(a: Act, rect: RECT, x: i32) {
  
+ pub use winrust_common::power::sleep_now;
+ 
++/// Start's restart and shut down buttons finish a waiting Windows update on the way (the macOS style).
++fn update_at_power() -> bool {
++    crate::mac() && crate::mac::update_waits()
++}
++
  // ---------- painting ----------
  
 +/// Start in the macOS style, laid out like Spotlight: a big search line over a hairline, the apps as plain rows on the
@@ -1571,11 +1703,47 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
 +        fill(dc, r(20, y, w - 20, y + 1), line, 0);
 +    }
 +    let lead = q.is_empty() && fav_on(); // nothing typed: the favourites lead, no row is lit
++    // the recent apps lead the list: a caption says which part is on top, a hairline closes it
++    let seg = SEG.get();
++    let top = SCROLL.get();
++    if cap_h() > 0 && !f.is_empty() {
++        let cap = if top < seg.at {
++            t!("Закреплённые", "Pinned")
++        } else if top < seg.at + seg.n {
++            t!("Недавние", "Recent")
++        } else {
++            t!("Все приложения", "All apps")
++        };
++        SelectObject(dc, f_small);
++        text(dc, cap, r(24, list_y() - cap_h() + 4, w - 24, list_y() - 2), pal().dim, DT_LEFT);
++    }
++    // the places and tools at the right: a symbol and a name, lit under the pointer
++    if links_on() {
++        let side = w - SIDE_W;
++        let f_link = CreateFontW(-sc(14), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, wide(winrust_common::style::icon_face()).as_ptr());
++        fill(dc, r(side - 5, fav_y() + fav_h() + 12, side - 4, h - 64 - 12), line, 0);
++        for (rc, a) in &rs {
++            let Act::Link(i) = *a else { continue };
++            let Some(&(glyph, en, ru, _)) = i18n::style::START_LINKS.get(i as usize) else { continue };
++            let rc = RECT { top: rc.top + sc(1), bottom: rc.bottom - sc(1), ..*rc };
++            crate::mac::wash(dc, rc, if hot(*a) { 0.08 } else { 0.0 }, sc(8));
++            SelectObject(dc, f_link);
++            text(dc, glyph, RECT { left: rc.left + sc(6), right: rc.left + sc(28), ..rc }, if hot(*a) { pal().text } else { mix(pal().text, pal().dim, 0.6) }, DT_CENTER);
++            SelectObject(dc, f_small);
++            text(dc, t!(ru, en), RECT { left: rc.left + sc(34), right: rc.right - sc(4), ..rc }, if hot(*a) { pal().text } else { mix(pal().text, pal().dim, 0.25) }, DT_LEFT | DT_END_ELLIPSIS);
++        }
++        SelectObject(dc, f_txt);
++        DeleteObject(f_link);
++    }
 +    let apps = APPS.lock().unwrap();
 +    let open_group = OPEN_GROUP.lock().unwrap().clone();
 +    for (rc, a) in &rs {
 +        let Act::App(i) = *a else { continue };
 +        let Some(app) = f.get(i).and_then(|&ai| apps.get(ai)) else { continue };
++        if q.is_empty() && i > top && (i == seg.at || i == seg.at + seg.n) {
++            fill(dc, RECT { left: rc.left + sc(10), top: rc.top, right: rc.right - sc(10), bottom: rc.top + sc(1).max(1) }, line, 0);
++        }
++        let fresh = q.is_empty() && i >= seg.at && i < seg.at + seg.new; // installed lately, not opened yet
 +        let rc = RECT { top: rc.top + sc(2), bottom: rc.bottom - sc(2), ..*rc };
 +        let chosen = i == sel && !lead;
 +        let pulse = JUST.with_borrow(|j| {
@@ -1608,15 +1776,18 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
 +                crate::mac::draw_icon(dc, ic, icon.left as f32, icon.top as f32, sc(24) as f32, 0.0);
 +            }
 +        }
++        // at the right: what Enter does, or that the app is new; the name has the rest of the row
++        let kind = if chosen && !q.is_empty() { "↵" } else if fresh { t!("Новое", "New") } else { "" };
++        let tag = if kind.is_empty() { sc(14) } else { sc(58) };
 +        SelectObject(dc, f_txt);
-+        text(dc, &app.name, RECT { left: rc.left + sc(46), top: rc.top, right: rc.right - sc(100), bottom: rc.bottom }, ink(pal().text), DT_LEFT);
++        text(dc, &app.name, RECT { left: rc.left + sc(46), top: rc.top, right: rc.right - tag, bottom: rc.bottom }, ink(pal().text), DT_LEFT | DT_END_ELLIPSIS);
 +        SelectObject(dc, f_small);
-+        let kind = if chosen && !q.is_empty() { "↵" } else if id.starts_with("shell:") { t!("Приложение", "App", ja: "アプリ", pt: "App", zh: "应用") } else { "" };
-+        text(dc, kind, RECT { left: rc.right - sc(100), top: rc.top, right: rc.right - sc(14), bottom: rc.bottom }, if chosen { mix(white, pal().accent, 0.25) } else { pal().dim }, DT_RIGHT);
++        text(dc, kind, RECT { left: rc.right - tag, top: rc.top, right: rc.right - sc(14), bottom: rc.bottom }, if chosen { mix(white, pal().accent, 0.25) } else if fresh { pal().accent } else { pal().dim }, DT_RIGHT);
 +    }
 +    drop(apps);
 +    // the foot: who is signed in (or a note), and the power buttons, quiet until pointed at
 +    fill(dc, r(0, h - 64, w, h - 63), line, 0);
++    let update = update_at_power();
 +    for (rc, a) in &rs {
 +        let Act::Power(p) = *a else { continue };
 +        let armed = CONFIRM.get() == p as i32;
@@ -1627,20 +1798,44 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
 +        }
 +        SelectObject(dc, f_glyph);
 +        text(dc, power_face(p).0, *rc, if armed { white } else if hot(*a) { pal().text } else { pal().dim }, DT_CENTER);
++        if update && matches!(p, 2 | 3) && !armed {
++            // a Windows update waits for this button: a dot in the accent at its corner
++            let d = sc(6) as f32;
++            crate::mac::fill_round(dc, rc.right as f32 - sc(9) as f32 - d, rc.top as f32 + sc(7) as f32, d, d, d / 2.0, pal().accent, 1.0);
++        }
 +    }
 +    SelectObject(dc, f_small);
 +    let note = NOTE.with_borrow(|n| n.clone());
 +    let hint = match CONFIRM.get() {
++        2 if update => t!("Нажмите ещё раз: обновить и перезагрузить", "Click again to update and restart").to_string(),
++        3 if update => t!("Нажмите ещё раз: обновить и выключить", "Click again to update and shut down").to_string(),
 +        2 => t!("Нажмите ещё раз для перезагрузки", "Click again to restart", ja: "もう一度クリックで再起動", pt: "Clique de novo para reiniciar", zh: "再次点击以重启").to_string(),
 +        3 => t!("Нажмите ещё раз для выключения", "Click again to shut down", ja: "もう一度クリックでシャットダウン", pt: "Clique de novo para desligar", zh: "再次点击以关机").to_string(),
 +        _ if !note.is_empty() => note,
 +        // the buttons are bare icons: the one under the pointer says what it does
 +        _ => match rs.iter().find_map(|(_, a)| if let Act::Power(p) = *a { hot(*a).then_some(p) } else { None }) {
++            Some(2) if update => t!("Обновить и перезагрузить", "Update and restart").to_string(),
++            Some(3) if update => t!("Обновить и выключить", "Update and shut down").to_string(),
 +            Some(p) => power_face(p).1.to_string(),
-+            None => std::env::var("USERNAME").unwrap_or_default(),
++            None => String::new(),
 +        },
 +    };
-+    text(dc, &hint, r(24, h - 52, w - 16 - 44 * power_order().len() as i32 - 8, h - 12), pal().dim, DT_LEFT);
++    // who is signed in: the account's picture (a plain disc without one) and its name; a click opens the account's
++    // page. A hint (what a power button does, a note) takes the name's place while there is one.
++    let me = rs.iter().copied().find(|(_, a)| matches!(a, Act::Settings(_)));
++    if let Some((rc, a)) = me {
++        crate::mac::wash(dc, rc, if hot(a) && hint.is_empty() { 0.08 } else { 0.0 }, sc(12));
++    }
++    let (ax, ay, d) = (sc(20), sc(h - 32) - sc(14), sc(28));
++    if !crate::mac::draw_avatar(dc, ax as f32, ay as f32, d as f32) {
++        crate::mac::fill_round(dc, ax as f32, ay as f32, d as f32, d as f32, d as f32 / 2.0, pal().text, 0.12);
++        SelectObject(dc, f_gs);
++        text(dc, "\u{E77B}", RECT { left: ax, top: ay, right: ax + d, bottom: ay + d }, pal().dim, DT_CENTER);
++    }
++    let named = hint.is_empty();
++    SelectObject(dc, if named { f_txt } else { f_small });
++    let who = if named { crate::mac::user_name() } else { hint };
++    text(dc, &who, r(58, h - 52, w - 16 - 44 * power_order().len() as i32 - 8, h - 12), if named { pal().text } else { pal().dim }, DT_LEFT | DT_END_ELLIPSIS);
 +}
 +
 +/// The menu rows of the macOS style: plain text on the glass; the row under the pointer filled in the system blue with
@@ -1726,7 +1921,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
  unsafe fn track(dc: HDC, rc: RECT, frac: f32) {
      let (l, rr, m, th) = (rc.left + sc(10), rc.right - sc(10 + SL_PCT_W), (rc.top + rc.bottom) / 2, sc(3));
      fill(dc, RECT { left: l, top: m - th, right: rr, bottom: m + th }, mix(card(), pal().text, 0.12), 2 * th);
-@@ -1063,6 +1551,15 @@ impl QuickState {
+@@ -1063,6 +1649,15 @@ impl QuickState {
      }
  }
  
@@ -1742,7 +1937,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
  // ---------- window proc ----------
  
  unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-@@ -1207,8 +1704,7 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
+@@ -1207,8 +1802,7 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                  match tile_under(x, y) {
                      // not moved: a click (a drag that came back to its own place does nothing)
                      Some(i) if i == g.0 && !dragging((g.0, g.1, (x, y))) => {
@@ -1752,7 +1947,7 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
                      }
                      Some(i) if i != g.0 => set_order(moved(order(), g.0, i)),
                      _ => {}
-@@ -1303,7 +1799,12 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
+@@ -1303,7 +1897,12 @@ unsafe extern "system" fn proc(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LR
                  }
              } else if k == Kind::Start {
                  if c == 13 {
@@ -1766,6 +1961,47 @@ index 029aa438f18cd62b15ce6c1c00b08090a49c4ab8..67b5526c59266727d3bd1918eb2b9cf9
                          close();
                          return 0;
                      }
+@@ -1422,9 +2021,40 @@ mod tests {
+         assert_eq!(items.iter().map(|it| (it.label.as_str(), it.on)).collect::<Vec<_>>(), [("1. LG", false), ("USB", false), ("2. LG", true)]);
+     }
+ 
++    #[test]
++    fn recent_apps_are_the_new_ones_then_the_last_used() {
++        use super::pick_recent;
++        let (day, now) = (24 * 3600, 1_000 * 24 * 3600);
++        // (index, installed, last used, launches)
++        let apps = [
++            (0, now - day, 0, 0),        // installed yesterday, never opened: new
++            (1, now - 3 * day, 0, 0),    // three days ago: new, after the newer one
++            (2, now - 30 * day, 0, 0),   // a month ago and never opened: neither new nor used
++            (3, now - day, now - 60, 1), // installed yesterday and opened since: used, not new
++            (4, 0, now - 3600, 9),       // used an hour ago
++            (5, 0, 0, 4),                // counted before use was timed: after the timed ones, by its count
++            (6, 0, 0, 7),
++        ];
++        assert_eq!(pick_recent(&apps, now, 6), (vec![0, 1, 3, 4, 6, 5], 2));
++        // the new ones take half the rows at most while used ones wait for the rest
++        assert_eq!(pick_recent(&apps, now, 2), (vec![0, 3], 1));
++        // nothing used yet (a new PC): the new ones fill the rows
++        assert_eq!(pick_recent(&apps[..3], now, 4), (vec![0, 1], 2));
++        assert_eq!(pick_recent(&apps, now, 0), (vec![], 0));
++        // a suite's shortcuts, made by one installer a minute and a half apart: two stand for all of them
++        let suite: Vec<_> = (0..9).map(|i| (i, now - day - 90 * i as u64, 0, 0)).chain([(9, now - 2 * day, 0, 0)]).collect();
++        assert_eq!(pick_recent(&suite, now, 6), (vec![0, 1, 9], 3));
++    }
++
+     #[test]
+     fn start_keeps_its_rows_on_a_short_screen() {
+         use super::{rows_in, ROWS};
++        if crate::mac() {
++            // this machine's own style is the macOS one: lower rows and a lower foot, eight rows under the caption
++            assert_eq!(rows_in(66 + 26 + 8 * 36 + 72, 66 + 26), 8);
++            assert_eq!(rows_in(66 + 8 * 36 + 26 + 72, 66), 8, "a search: the rows the caption's room does not make nine");
++            return;
++        }
+         assert_eq!(rows_in(640, 128), ROWS); // the usual panel: ten rows under the store banner
+         assert_eq!(rows_in(640, 66), ROWS, "no banner: still ten, the panel keeps its size");
+         assert_eq!(rows_in(480, 128), 6); // 1600x1200 at 200 %: a shorter panel, the search field stays on screen
 diff --git a/plugins/topbar/src/fly/draw.rs b/plugins/topbar/src/fly/draw.rs
 index aa600ceb602b6c40681e4405650b3ac298361dfd..5e1bc945f96969b9e01b9834b74cb17a04a88b15 100644
 --- a/plugins/topbar/src/fly/draw.rs
@@ -2079,19 +2315,132 @@ index 30a2bfe81c8ae4a7a3cab106e682a46b2352bd23..954b0af0c516be2ae3ec6ca4a1894df0
      let ac = unsafe {
          let mut s: windows_sys::Win32::System::Power::SYSTEM_POWER_STATUS = zeroed();
 diff --git a/plugins/topbar/src/fly/start.rs b/plugins/topbar/src/fly/start.rs
-index eb24af12b8ed8d8b694b07600bbd2ca2df3d8200..0311971eedd94cff56887f081c045d58cd6c1b19 100644
+index eb24af12b8ed8d8b694b07600bbd2ca2df3d8200..da0cdaca4fd33f3fe059d66fa02beef5f3696d61 100644
 --- a/plugins/topbar/src/fly/start.rs
 +++ b/plugins/topbar/src/fly/start.rs
-@@ -24,13 +24,105 @@ pub fn touch_keyboard() {
+@@ -23,20 +23,233 @@ pub fn touch_keyboard() {
+     let _ = std::process::Command::new(exe).spawn();
  }
  
- /// The app list starts under the store banner, or in its place (#352).
+-/// The app list starts under the store banner, or in its place (#352).
 -pub(super) fn list_y() -> i32 { if crate::opt(crate::Opt::NoStore) != 0 { 66 } else { 128 } }
-+pub(super) fn list_y() -> i32 { fav_y() + fav_h() }
++/// The app list starts under the store banner, or in its place (#352); in the macOS style under the favourites and
++/// the list's caption.
++pub(super) fn list_y() -> i32 { fav_y() + fav_h() + cap_h() }
 +/// Where the favourites row would start: under the store banner, or in its place.
-+pub(super) fn fav_y() -> i32 { if crate::opt(crate::Opt::NoStore) != 0 { 66 } else { 128 } }
++pub(super) fn fav_y() -> i32 { if store_on() { 128 } else { 66 } }
++/// The mod store's row: WinRust's styles show it unless it is switched off, the macOS style only when asked to.
++pub(super) fn store_on() -> bool {
++    if crate::mac() { i18n::style::glass_cfg().store } else { crate::opt(crate::Opt::NoStore) == 0 }
++}
 +/// Height of Start's favourites row in the macOS style (0 when it is off, a search is typed, or nothing qualifies).
-+pub(super) fn fav_h() -> i32 { if fav_on() { FAV_H + FAV_ROW * (fav_rows() - 1) } else { 0 } }
++pub(super) fn fav_h() -> i32 { if fav_on() { fav_full() } else { 0 } }
++/// That height with nothing typed, whatever is typed now: Start keeps its size while a search is typed.
++fn fav_full() -> i32 { if fav_show() { FAV_H + FAV_ROW * (fav_rows() - 1) } else { 0 } }
++
++// The macOS style's Start: narrower, rows a little lower, the list led by the recent apps under a caption, and a
++// column of places and tools at its right while nothing is typed.
++/// Start's width in logical px.
++pub(super) fn start_w() -> i32 { if crate::mac() { 500 } else { 560 } }
++/// One row of the list.
++pub(super) fn row_h() -> i32 { if crate::mac() { 36 } else { 40 } }
++/// Start's height below its app list.
++pub(super) fn foot() -> i32 { if crate::mac() { 72 } else { START_FOOT } }
++/// The caption over the list ("Recent", "All apps").
++pub(super) fn cap_h() -> i32 { if crate::mac() && QUERY.with_borrow(|q| q.is_empty()) { CAP_H } else { 0 } }
++const CAP_H: i32 = 26;
++/// Rows of the list the macOS style is as tall as, with nothing typed.
++const MAC_ROWS: i32 = 8;
++pub(super) const SIDE_W: i32 = 152; // the column of links, from its first pixel to Start's right edge
++pub(super) const LINK_H: i32 = 30;
++pub(super) const LINK_PAD: i32 = 8; // above the first link and under the last
++
++/// The links at the right of Start, as places in `START_LINKS`: the ones switched on, as many as Start is tall for.
++pub(super) fn links() -> Vec<usize> {
++    let mut v = i18n::style::start_links(i18n::style::glass_cfg().links);
++    v.truncate(((start_h() - fav_y() - fav_full() - foot() - LINK_PAD) / LINK_H).max(0) as usize);
++    v
++}
++/// The column is there in the macOS style while nothing is typed (results take the whole width) and Start is a list.
++pub(super) fn links_on() -> bool {
++    crate::mac() && i18n::style::glass_cfg().links != 0 && QUERY.with_borrow(|q| q.is_empty()) && !grid()
++}
++/// Where the app list ends at the right.
++fn list_right(w: i32) -> i32 { if links_on() { w - SIDE_W - 8 } else { w - 12 } }
++
++/// Opens a link of the column.
++pub(super) unsafe fn link_go(i: usize) {
++    use windows::Win32::{System::Com::CoTaskMemFree, UI::Shell::{FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Videos, KF_FLAG_DEFAULT, SHGetKnownFolderPath}};
++    let Some(&(_, _, _, to)) = i18n::style::START_LINKS.get(i) else { return };
++    match to {
++        "!term" => {
++            let wt = std::env::var_os("LOCALAPPDATA").map(|b| PathBuf::from(b).join(r"Microsoft\WindowsApps\wt.exe")).filter(|p| p.is_file());
++            open(&wide(if wt.is_some() { "wt.exe" } else { "powershell.exe" }));
++        }
++        "!run" => crate::run_box(),
++        _ => match to.strip_prefix("folder:") {
++            // the user's own folder, wherever it was moved to: as a path, so the file manager in use opens it
++            Some(name) => {
++                let id = match name { "Downloads" => FOLDERID_Downloads, "Documents" => FOLDERID_Documents, "Pictures" => FOLDERID_Pictures, "Music" => FOLDERID_Music, _ => FOLDERID_Videos };
++                if let Ok(p) = SHGetKnownFolderPath(&id, KF_FLAG_DEFAULT, None) {
++                    let path = p.to_string().unwrap_or_default();
++                    CoTaskMemFree(Some(p.0 as *const _));
++                    open(&wide(&path));
++                }
++            }
++            None => open(&wide(to)),
++        },
++    }
++}
++
++/// Where the recent apps are in Start's list: `n` rows from row `at` on, the first `new` of them newly installed.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub(super) struct Seg {
++    pub(super) at: usize,
++    pub(super) n: usize,
++    pub(super) new: usize,
++}
++
++/// Which apps open Start's list: the ones installed in the last two weeks and not opened yet, newest first, then the
++/// last used. The new ones take at most half of `n` (rounded up), and more when too few were used to fill the rest.
++/// Of the shortcuts one installer made in a run (a suite of twenty tools, each within two minutes of the one before)
++/// two stand for all.
++/// `apps`: (index, installed, last used, launches), times in unix seconds, 0 = unknown. Returns the indices and how
++/// many of them are new.
++pub(super) fn pick_recent(apps: &[(usize, u64, u64, u32)], now: u64, n: usize) -> (Vec<usize>, usize) {
++    const FRESH: u64 = 14 * 24 * 3600;
++    let mut new: Vec<_> = apps.iter().filter(|a| a.1 > 0 && now.saturating_sub(a.1) < FRESH && a.2 == 0 && a.3 == 0).collect();
++    new.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
++    let (mut last, mut same) = (u64::MAX, 0);
++    new.retain(|a| {
++        if last.saturating_sub(a.1) > 120 {
++            same = 0;
++        }
++        (last, same) = (a.1, same + 1);
++        same <= 2
++    });
++    let mut used: Vec<_> = apps.iter().filter(|a| a.2 > 0 || a.3 > 0).collect();
++    used.sort_by(|a, b| b.2.cmp(&a.2).then(b.3.cmp(&a.3)).then(a.0.cmp(&b.0)));
++    new.truncate(n.div_ceil(2).max(n.saturating_sub(used.len())));
++    used.truncate(n - new.len());
++    (new.iter().chain(&used).map(|a| a.0).collect(), new.len())
++}
++
++/// When each Start entry was installed, unix seconds, by its path: a shortcut by the day it was made, a store app by
++/// the day its data folder was. Read by load_apps.
++static BORN: Mutex<Option<std::collections::HashMap<String, u64>>> = Mutex::new(None);
++
++fn born_of(path: &str) -> u64 {
++    let file = if let Some(id) = path.strip_prefix(r"shell:AppsFolder\") {
++        let (Some((family, _)), Some(base)) = (id.split_once('!'), std::env::var_os("LOCALAPPDATA")) else { return 0 };
++        PathBuf::from(base).join("Packages").join(family)
++    } else if path.to_lowercase().ends_with(".lnk") {
++        PathBuf::from(path)
++    } else {
++        return 0;
++    };
++    std::fs::metadata(file).and_then(|m| m.created()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())
++}
 +/// Rows of favourites: one, and more when more apps are pinned than a row holds.
 +fn fav_rows() -> i32 { favorites().len().div_ceil(FAV_N).clamp(1, FAV_ROWS) as i32 }
 +pub(super) const FAV_H: i32 = 104; // the first row, with the room for the hairline under the tiles
@@ -2099,7 +2448,11 @@ index eb24af12b8ed8d8b694b07600bbd2ca2df3d8200..0311971eedd94cff56887f081c045d58
 +pub(super) const FAV_N: usize = 6; // tiles in a row
 +const FAV_ROWS: usize = 4;
 +pub(super) fn fav_on() -> bool {
-+    crate::mac() && i18n::style::glass_cfg().favorites && QUERY.with_borrow(|q| q.is_empty()) && !favorites().is_empty()
++    QUERY.with_borrow(|q| q.is_empty()) && fav_show()
++}
++/// The favourites are part of this Start, whether a search hides them right now or not.
++fn fav_show() -> bool {
++    crate::mac() && i18n::style::glass_cfg().favorites && !favorites().is_empty()
 +}
 +/// Start's quick access in the macOS style: the apps pinned to Start, then the ones opened most. As many rows of
 +/// six as the settings ask for (two unless changed); more pins than those hold open further rows, up to four
@@ -2175,7 +2528,7 @@ index eb24af12b8ed8d8b694b07600bbd2ca2df3d8200..0311971eedd94cff56887f081c045d58
 +    // the rows the settings ask for, more when the pins need them; the most opened apps fill up what the pins leave.
 +    // Never so many that the list under them has no room for three apps.
 +    let room = (unsafe { pop_room() } as f32 / SCALE.get()) as i32;
-+    let fit = ((room - fav_y() - FAV_H - 40 * 3 - START_FOOT) / FAV_ROW + 1).max(1) as usize;
++    let fit = ((room - fav_y() - FAV_H - CAP_H - row_h() * 3 - foot()) / FAV_ROW + 1).max(1) as usize;
 +    let want = (i18n::style::glass_cfg().rows as usize).max(kept_pins.div_ceil(FAV_N));
 +    v.truncate(want.clamp(1, FAV_ROWS.min(fit)) * FAV_N);
 +    v
@@ -2186,11 +2539,42 @@ index eb24af12b8ed8d8b694b07600bbd2ca2df3d8200..0311971eedd94cff56887f081c045d58
  pub(super) fn start_h() -> i32 {
      let room = (unsafe { pop_room() } as f32 / SCALE.get()) as i32;
 -    room.min(640).max(list_y() + 40 * 3 + START_FOOT)
++    if crate::mac() {
++        // as tall as its favourites and eight rows under their caption need (ten links fit beside those); the same
++        // while a search is typed
++        let top = fav_y() + fav_full();
++        return room.min(top + CAP_H + MAC_ROWS * row_h() + foot()).max(top + CAP_H + row_h() * 3 + foot());
++    }
 +    room.min(640 + fav_h()).max(list_y() + 40 * 3 + START_FOOT)
  }
  
  /// App rows that fit in Start; in the grid, the tiles that fit.
-@@ -100,9 +192,29 @@ pub fn load_apps() {
+ pub(super) fn start_rows() -> usize {
+     if grid() {
+-        return GRID_COLS * ((start_h() - list_y() - START_FOOT) / GRID_H).max(1) as usize;
++        return GRID_COLS * ((start_h() - list_y() - foot()) / GRID_H).max(1) as usize;
+     }
+     rows_in(start_h(), list_y())
+ }
+@@ -57,7 +270,7 @@ pub(super) fn app_rect(w: i32, i: usize) -> RECT {
+         let (c, row, cw) = ((i % GRID_COLS) as i32, (i / GRID_COLS) as i32, (w - 24) / GRID_COLS as i32);
+         return r(12 + c * cw, list_y() + row * GRID_H, 12 + (c + 1) * cw, list_y() + (row + 1) * GRID_H);
+     }
+-    r(12, list_y() + 40 * i as i32, w - 12, list_y() + 40 * (i as i32 + 1))
++    r(12, list_y() + row_h() * i as i32, list_right(w), list_y() + row_h() * (i as i32 + 1))
+ }
+ 
+ /// The furthest Start can scroll: whole rows of tiles in the grid.
+@@ -67,7 +280,7 @@ pub(super) fn scroll_max() -> usize {
+ }
+ 
+ pub(super) fn rows_in(h: i32, top: i32) -> usize {
+-    ((h - top - START_FOOT) / 40).clamp(0, ROWS as i32) as usize
++    ((h - top - foot()) / row_h()).clamp(0, ROWS as i32) as usize
+ }
+ 
+ // Search results include folders and documents. The last four bytes may start inside a UTF-8 character.
+@@ -100,9 +313,29 @@ pub fn load_apps() {
              walk(&PathBuf::from(b).join(sub), 0, &mut v);
          }
      }
@@ -2221,27 +2605,53 @@ index eb24af12b8ed8d8b694b07600bbd2ca2df3d8200..0311971eedd94cff56887f081c045d58
          let ok = id.contains('!') || has_exe_suffix(&id) || id.starts_with("Microsoft.Windows."); // apps, not docs / web links
          if ok {
              let entry = AppEntry::new(name, wide(&format!(r"shell:AppsFolder\{id}")), false);
-@@ -378,6 +490,19 @@ pub(super) fn find_loose_exes(hw: HWND) {
+@@ -138,6 +371,8 @@ pub fn load_apps() {
+     // scrolling caught blank rows).
+     let px = icon_px().max(16);
+     let warm: Vec<Vec<u16>> = v.iter().filter(|a| !a.is_group).map(|a| a.path.clone()).collect();
++    let born = v.iter().filter(|a| !a.is_group).map(|a| (a.path_str.clone(), born_of(&a.path_str))).filter(|b| b.1 > 0).collect();
++    *BORN.lock().unwrap() = Some(born);
+     *APPS.lock().unwrap() = v;
+     APPS_GEN.fetch_add(1, Release);
+     LAST_APPS_LOAD.store(unsafe { now_ms() }, Relaxed);
+@@ -378,11 +613,34 @@ pub(super) fn find_loose_exes(hw: HWND) {
  }
  
  pub(super) fn filtered() -> Vec<usize> {
-+    let all = filtered_all();
+-    let key = (QUERY_GEN.get(), APPS_GEN.load(Acquire), PINNED_GEN.get(), OPEN_GROUP_GEN.get());
+-    if let Some(cached) = FILTER_CACHE.with_borrow(|c| c.as_ref().filter(|(k, _)| *k == key).map(|(_, v)| v.clone())) {
++    let (all, seg) = filtered_all();
 +    if !(crate::mac() && i18n::style::glass_cfg().favorites) || !QUERY.with_borrow(|q| q.is_empty()) {
++        SEG.set(seg);
 +        return all;
 +    }
 +    // the macOS style shows the favourites as tiles over the list: the list does not repeat them
 +    let fav = favorites();
 +    let a = APPS.lock().unwrap();
 +    let names: Vec<&str> = fav.iter().filter_map(|&i| a.get(i).map(|x| x.lower.as_str())).collect();
-+    all.into_iter().filter(|&i| a.get(i).is_none_or(|x| !names.contains(&x.lower.as_str()))).collect()
++    let keep: Vec<bool> = all.iter().map(|&i| a.get(i).is_none_or(|x| !names.contains(&x.lower.as_str()))).collect();
++    // the recent apps move up by the rows that went from before them, and lose the ones that went from among them
++    let kept = |from: usize, to: usize| keep[from.min(keep.len())..to.min(keep.len())].iter().filter(|k| **k).count();
++    SEG.set(Seg { at: kept(0, seg.at), n: kept(seg.at, seg.at + seg.n), new: kept(seg.at, seg.at + seg.new) });
++    all.into_iter().zip(keep).filter(|k| k.1).map(|k| k.0).collect()
 +}
 +
 +/// The list as WinRust shows it: what matches the typed text, or the pinned apps and then the rest.
-+fn filtered_all() -> Vec<usize> {
-     let key = (QUERY_GEN.get(), APPS_GEN.load(Acquire), PINNED_GEN.get(), OPEN_GROUP_GEN.get());
-     if let Some(cached) = FILTER_CACHE.with_borrow(|c| c.as_ref().filter(|(k, _)| *k == key).map(|(_, v)| v.clone())) {
++fn filtered_all() -> (Vec<usize>, Seg) {
++    let cfg = i18n::style::glass_cfg();
++    let recent = if crate::mac() { cfg.recent as usize } else { 0 };
++    let key = (QUERY_GEN.get(), APPS_GEN.load(Acquire), PINNED_GEN.get(), OPEN_GROUP_GEN.get(), crate::RECENT_GEN.load(Relaxed) << 8 | (recent as u64) << 1 | cfg.favorites as u64);
++    if let Some(cached) = FILTER_CACHE.with_borrow(|c| c.as_ref().filter(|(k, ..)| *k == key).map(|(_, v, seg)| (v.clone(), *seg))) {
          return cached;
-@@ -393,9 +518,7 @@ pub(super) fn filtered() -> Vec<usize> {
+     }
+     let q = QUERY.with_borrow(|q| q.to_lowercase());
++    // the tiles over the list are not recent apps a second time (asked for before APPS is held: it takes it too)
++    let tiles = if recent > 0 && q.is_empty() && cfg.favorites { favorites() } else { vec![] };
++    let mut seg = Seg { at: 0, n: 0, new: 0 };
+     let mut apps = APPS.lock().unwrap();
+     let res: Vec<usize> = if q.is_empty() {
+         let pinned = PINNED.lock().unwrap();
+@@ -393,14 +651,31 @@ pub(super) fn filtered() -> Vec<usize> {
              .map(|p| {
                  let w = wide(p);
                  apps.iter().position(|a| a.path == w).unwrap_or_else(|| {
@@ -2252,8 +2662,41 @@ index eb24af12b8ed8d8b694b07600bbd2ca2df3d8200..0311971eedd94cff56887f081c045d58
                      apps.len() - 1
                  })
              })
+             .collect();
+         let paths: Vec<String> = apps.iter().map(|a| a.path_str.clone()).collect();
++        let mut v = v;
++        if recent > 0 {
++            // the macOS style: the recent apps lead the list, after what is pinned
++            let taken: Vec<&str> = v.iter().chain(&tiles).filter_map(|&i| apps.get(i).map(|a| a.lower.as_str())).collect();
++            let born = BORN.lock().unwrap();
++            let known: Vec<(usize, u64, u64, u32)> = apps
++                .iter()
++                .enumerate()
++                .filter(|(_, a)| !a.is_group && !taken.contains(&a.lower.as_str()))
++                .map(|(i, a)| {
++                    let name = if a.is_store { a.lower.clone() } else { std::path::Path::new(&a.path_str).file_stem().unwrap_or_default().to_string_lossy().to_lowercase() };
++                    (i, born.as_ref().and_then(|b| b.get(&a.path_str)).copied().unwrap_or(0), crate::last_used(&name), crate::uses(&name))
++                })
++                .collect();
++            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
++            let (first, new) = pick_recent(&known, now, recent);
++            seg = Seg { at: v.len(), n: first.len(), new };
++            v.extend(first);
++        }
+         grouped(&paths, v, &OPEN_GROUP.lock().unwrap())
+     } else {
+         // typed in the wrong layout: those matches come after the direct ones
+@@ -432,6 +707,6 @@ pub(super) fn filtered() -> Vec<usize> {
+         v.sort_unstable(); // best match, then most launched, then alphabetical (the list is sorted by name)
+         v.into_iter().map(|x| x.2).collect()
+     };
+-    FILTER_CACHE.set(Some((key, res.clone())));
+-    res
++    FILTER_CACHE.set(Some((key, res.clone(), seg)));
++    (res, seg)
+ }
 diff --git a/plugins/topbar/src/fly/tiles.rs b/plugins/topbar/src/fly/tiles.rs
-index 8b4e0c2e6b0213211000abf16d0eaa1306e90ae7..81f0471c206a74bef307c47f7f2994c41e3db832 100644
+index 8b4e0c2e6b0213211000abf16d0eaa1306e90ae7..48fd4fd7c3b76efe9156005ea76f8d015f0c1688 100644
 --- a/plugins/topbar/src/fly/tiles.rs
 +++ b/plugins/topbar/src/fly/tiles.rs
 @@ -5,11 +5,12 @@ use super::*;
@@ -2264,8 +2707,9 @@ index 8b4e0c2e6b0213211000abf16d0eaa1306e90ae7..81f0471c206a74bef307c47f7f2994c4
          Kind::Quick => (360, SL_TOP + 44 * sliders() + OUTPUT_H + 12 + (MEDIA_H - 8) + 12 + 48),
          Kind::Cal => (330, CAL_H + REM_H + NOTES_H),
          Kind::Wifi => (360, wifi_rows().2),
-         Kind::Start => (560, start_h()),
+-        Kind::Start => (560, start_h()),
 -        Kind::Menu => (MW, menu_rows().1),
++        Kind::Start => (start_w(), start_h()),
 +        Kind::Menu => (mw(), menu_rows().1),
      }
  }
@@ -3758,8 +4202,39 @@ index d918c31dd3bdf5a9a0c33da50bda172401cad2fe..78e88b152568a7497ec26b554a120a78
 +        assert_eq!((mmss(0), mmss(59_999), mmss(600_000), mmss(-5)), ("0:00".into(), "0:59".into(), "10:00".into(), "0:00".into()));
      }
  }
+diff --git a/plugins/topbar/src/launch.rs b/plugins/topbar/src/launch.rs
+index ad2d471a30f0ebb91a4c335d531fe82b4cc15421..646dafcba9abd9d08a40808beb52f4cfc837a5b8 100644
+--- a/plugins/topbar/src/launch.rs
++++ b/plugins/topbar/src/launch.rs
+@@ -50,11 +50,16 @@ pub(super) unsafe fn start_menu() {
+     let bar = BAR.load(Relaxed) as HWND;
+     let (mut items, mut targets, mut letters) = (Vec::new(), Vec::new(), Vec::new());
+     let hibernate = winrust_common::power::can_hibernate();
++    let update = crate::mac() && crate::mac::update_waits(); // a Windows update waits for the restart (the macOS style)
+     for ((i, (ru, en, ja, pt, zh, to)), k) in WINX_TOOLS.iter().chain(WINX_POWER.iter()).enumerate().zip(WINX_KEYS) {
+         if *to == "!hibernate" && !hibernate {
+             continue; // switched off in Windows: the item would do nothing (#458)
+         }
+-        let it = fly::MItem::new(winrust_common::tables::extra(en, t!(*ru, *en, ja: *ja, pt: *pt, zh: *zh)));
++        let it = match *to {
++            "!restart" if update => fly::MItem::new(t!("Обновить и перезагрузить", "Update and restart")),
++            "!shutdown" if update => fly::MItem::new(t!("Обновить и выключить", "Update and shut down")),
++            _ => fly::MItem::new(winrust_common::tables::extra(en, t!(*ru, *en, ja: *ja, pt: *pt, zh: *zh))),
++        };
+         items.push(if i == WINX_TOOLS.len() { it.sep() } else { it });
+         targets.push(*to);
+         letters.push(k);
+@@ -74,6 +79,8 @@ pub(super) unsafe fn start_menu() {
+             "!lock" => quiet(Command::new("rundll32.exe").args(["user32.dll,LockWorkStation"])),
+             "!sleep" => fly::sleep_now(),
+             "!hibernate" => quiet(Command::new("shutdown").arg("/h")),
++            "!restart" if update && crate::mac::power_with_update(true) => {}
++            "!shutdown" if update && crate::mac::power_with_update(false) => {}
+             "!restart" => quiet(Command::new("shutdown").args(["/r", "/t", "0"])),
+             "!shutdown" => quiet(Command::new("shutdown").args(["/s", "/t", "0"])),
+             _ => open(&wide(to)),
 diff --git a/plugins/topbar/src/main.rs b/plugins/topbar/src/main.rs
-index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..6af2d7c7bbc06810a9363a516295eded24c121bf 100644
+index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..76dd018cc8ab7b0fb5e1f283606e0354b0861ce0 100644
 --- a/plugins/topbar/src/main.rs
 +++ b/plugins/topbar/src/main.rs
 @@ -29,6 +29,8 @@ mod fly;
@@ -3946,7 +4421,15 @@ index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..6af2d7c7bbc06810a9363a516295eded
          VOLKEY => {
              if wp == 2 { toggle_mute() } else { add_volume(if wp == 0 { 4 } else { -4 }) }
              KillTimer(hwnd, 2);
-@@ -864,15 +935,20 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -826,6 +897,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+             hide_taskbar_if_shown();
+             if work_area_drifted() && may_fix_drift() { fix_work_area_drift(hwnd); }
+             refresh_status();
++            note_front();
+             if widgets::poll() {
+                 if HOT.get() == CPU_METER && IsWindowVisible(TIPWND.get()) != 0 {
+                     show_tip(widgets::cpu_tip(), tip_cx(&bar_layout(hwnd), CPU_METER));
+@@ -864,15 +936,20 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
              let mut tme = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
              TrackMouseEvent(&mut tme);
              if HOT.replace(h) != h {
@@ -3968,7 +4451,7 @@ index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..6af2d7c7bbc06810a9363a516295eded
              HOT.set(-1);
              InvalidateRect(hwnd, null(), 0);
          }
-@@ -939,10 +1015,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
+@@ -939,10 +1016,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM)
              }
          }
          WM_DISPLAYCHANGE => {
@@ -3984,7 +4467,7 @@ index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..6af2d7c7bbc06810a9363a516295eded
          WM_SETTINGCHANGE if wp == SPI_SETWORKAREA as usize => {
              if work_area_drifted() && may_fix_drift() { fix_work_area_drift(hwnd); }
          }
-@@ -975,6 +1056,10 @@ fn main() {
+@@ -975,6 +1057,10 @@ fn main() {
              announce(); // a killed bar took its tray icons with it; apps re-register with explorer
              return;
          }
@@ -3995,7 +4478,7 @@ index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..6af2d7c7bbc06810a9363a516295eded
          if std::env::args().any(|a| a == "--shot") {
              SetProcessDPIAware();
              let dc = GetDC(null_mut());
-@@ -986,10 +1071,17 @@ fn main() {
+@@ -986,15 +1072,25 @@ fn main() {
              screenshot();
              return;
          }
@@ -4014,17 +4497,28 @@ index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..6af2d7c7bbc06810a9363a516295eded
              let (mut tok, mut inp): (usize, GdiplusStartupInput) = (0, zeroed());
              inp.GdiplusVersion = 1;
              GdiplusStartup(&mut tok, &inp, null_mut());
-@@ -1011,6 +1103,9 @@ fn main() {
+             fly::init(GetModuleHandleW(null()));
+             fly::PREVIEW.store(true, Relaxed);
++            if let Some(file) = std::env::var_os("OXID_PREVIEW_SHOT") {
++                let _ = liquid::PICTURE.set(file.into());
++            }
+             if p == "settings" {
+                 settings::bar_settings();
+             } else if p == "menu" {
+@@ -1011,6 +1107,12 @@ fn main() {
                  let sub = tf!("Запущено · {}", "Running · {}", ja: "実行中 · {}", pt: "Em execução · {}", zh: "运行中 · {}", es: "En ejecución · {}", de: "Aktiv · {}", fr: "En cours · {}", tr: "Çalışıyor · {}", tw: "執行中 · {}", windows_ru(3));
                  fly::menu(GetSystemMetrics(SM_CXSCREEN) / 2, Some((null_mut(), "\u{E8A5}", "Notepad".into(), sub)), items, |_| {});
                  fly::menu_closer(|_| {});
 +            } else if p == "start" {
 +                fly::load_apps();
 +                fly::toggle(fly::Kind::Start);
++                if let Ok(q) = std::env::var("OXID_PREVIEW_TYPE") {
++                    fly::preview_type(&q); // as if this had been typed into the search
++                }
              } else {
                  fly::toggle(if p == "wifi" { fly::Kind::Wifi } else { fly::Kind::Quick });
              }
-@@ -1040,6 +1135,7 @@ fn main() {
+@@ -1040,6 +1142,7 @@ fn main() {
          let (mut gtok, mut gin): (usize, GdiplusStartupInput) = (0, zeroed());
          gin.GdiplusVersion = 1;
          GdiplusStartup(&mut gtok, &gin, null_mut()); // anti-aliased shapes; fill() falls back to GDI if this failed
@@ -4032,7 +4526,7 @@ index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..6af2d7c7bbc06810a9363a516295eded
          TB_MSG.set(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()));
          SH_MSG.set(RegisterWindowMessageW(wide("SHELLHOOK").as_ptr()));
          SetProcessDPIAware();
-@@ -1113,6 +1209,7 @@ fn main() {
+@@ -1113,6 +1216,7 @@ fn main() {
          hist::init(hwnd);
          island::update(); // the Dynamic Island, when it is switched on
          bar_anim(hwnd); // the bar slides in (it starts hidden above the screen)
@@ -4040,7 +4534,7 @@ index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..6af2d7c7bbc06810a9363a516295eded
          SetTimer(hwnd, 3, 250, None); // fullscreen watch
          windows_sys::Win32::UI::Accessibility::SetWinEventHook(0x000A, 0x000B, null_mut(), Some(snap_proc), 0, 0, 0); // EVENT_SYSTEM_MOVESIZESTART..END
          // Foreground includes our own popups, so opening Start or another panel dismisses the tray.
-@@ -1509,6 +1606,9 @@ mod tests {
+@@ -1509,6 +1613,9 @@ mod tests {
      #[test]
      fn system_group_is_as_wide_as_it_draws() {
          use super::*;
@@ -4051,7 +4545,7 @@ index 92ef02fcbbe9d2e70295677e43e8baf3685913a7..6af2d7c7bbc06810a9363a516295eded
          assert_eq!(sys_w(), SYS_LANG + SYS_WIFI + SYS_VOL + SYS_END);
          BAT.set((80, false));
 diff --git a/plugins/topbar/src/options.rs b/plugins/topbar/src/options.rs
-index 26a91712828e2abf8686aedcc23c37ef83a18aa5..508c5de0294d72565c0f63487f47b5e2564a7b7b 100644
+index 26a91712828e2abf8686aedcc23c37ef83a18aa5..88d9030129a0c267fa68529a9ac15612767e6f88 100644
 --- a/plugins/topbar/src/options.rs
 +++ b/plugins/topbar/src/options.rs
 @@ -17,6 +17,19 @@ pub(crate) fn opt(o: Opt) -> u32 {
@@ -4074,6 +4568,82 @@ index 26a91712828e2abf8686aedcc23c37ef83a18aa5..508c5de0294d72565c0f63487f47b5e2
  pub(crate) fn uncombine() -> bool {
      opt(Opt::NeverCombine) != 0
  }
+@@ -67,8 +80,74 @@ pub(super) fn bump_name(name: &str) {
+     uses(&name); // loads the file first
+     let mut g = USAGE.lock().unwrap();
+     let m = g.as_mut().unwrap();
+-    *m.entry(name).or_insert(0) += 1;
++    *m.entry(name.clone()).or_insert(0) += 1;
+     let _ = std::fs::write(appdata_file("topbar-usage.txt"), m.iter().map(|(k, n)| format!("{k}\t{n}\n")).collect::<String>());
++    drop(g);
++    stamp(&name);
++    RECENT_GEN.fetch_add(1, Relaxed); // also when the stamp was too fresh to write: the count changed
++}
++
++/// When each app was last used, unix seconds, by the name its launches are counted under (topbar-recent.txt): Start's
++/// recent apps in the macOS style.
++static RECENT: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
++/// Goes up whenever a use is counted or stamped: Start orders its list again.
++pub(super) static RECENT_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++fn unix_now() -> u64 {
++    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
++}
++
++pub(super) fn last_used(name: &str) -> u64 {
++    RECENT
++        .lock()
++        .unwrap()
++        .get_or_insert_with(|| std::fs::read_to_string(appdata_file("topbar-recent.txt")).unwrap_or_default().lines().filter_map(|l| l.rsplit_once('\t')).filter_map(|(k, n)| Some((k.to_string(), n.parse().ok()?))).collect())
++        .get(name)
++        .copied()
++        .unwrap_or(0)
++}
++
++/// The app called `name` (lower case) was used now. One it was stamped for in the last 20 seconds is left alone, so
++/// going back and forth between two windows does not write a file each time.
++pub(super) fn stamp(name: &str) {
++    let (was, now) = (last_used(name), unix_now()); // loads the file first
++    if name.is_empty() || now.saturating_sub(was) < 20 {
++        return;
++    }
++    let mut g = RECENT.lock().unwrap();
++    let m = g.as_mut().unwrap();
++    m.insert(name.to_string(), now);
++    // the newest 200 are plenty for a list of a dozen
++    if m.len() > 240 {
++        let mut all: Vec<(String, u64)> = m.drain().collect();
++        all.sort_by(|a, b| b.1.cmp(&a.1));
++        all.truncate(200);
++        m.extend(all);
++    }
++    let _ = std::fs::write(appdata_file("topbar-recent.txt"), m.iter().map(|(k, n)| format!("{k}\t{n}\n")).collect::<String>());
++    RECENT_GEN.fetch_add(1, Relaxed);
++}
++
++/// The app in front counts as used now, however it was started (the macOS style's recent apps). Once a second: only
++/// a change of the window in front does any work.
++pub(super) unsafe fn note_front() {
++    thread_local! { static FRONT: Cell<isize> = const { Cell::new(0) }; }
++    if !mac() {
++        return;
++    }
++    let w = GetForegroundWindow();
++    if w.is_null() || FRONT.replace(w as isize) == w as isize {
++        return;
++    }
++    let mut pid = 0;
++    GetWindowThreadProcessId(w, &mut pid);
++    if pid == windows_sys::Win32::System::Threading::GetCurrentProcessId() {
++        return; // the bar's own panels
++    }
++    let exe = exe_of(w);
++    if !exe.is_empty() {
++        stamp(&mac::real_name(&exe, w, "").to_lowercase());
++    }
+ }
+ 
+ pub(super) fn lnk_uses(lnk: &std::path::Path) -> u32 {
 diff --git a/plugins/topbar/src/paint.rs b/plugins/topbar/src/paint.rs
 index 06041c5405eca138807e659d7cd51805221d2dde..51aa0ffe7667456b6b8027a4f2984abd7cf7973b 100644
 --- a/plugins/topbar/src/paint.rs

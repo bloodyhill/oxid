@@ -42,8 +42,15 @@ own. Everything WinRust's bar does still works.
   battery and the time. Clicks pass through it. Point at it and the dock stands up. Or have the dock hide
   completely, as before (Oxid settings, Dock).
 - **Start with quick access.** Pinned apps as tiles over the list, six a row: two rows unless you set one to four,
-  and more pins than the rows hold add a row. The apps you open most fill up the rest. Lock, sleep, hibernate,
-  restart and shut down are at the foot.
+  and more pins than the rows hold add a row. The apps you open most fill up the rest.
+- **Recent apps first.** Under the tiles the list opens with the apps you just installed (marked New until you open
+  them), then the ones you used last, then everything from A to Z.
+- **Places and tools beside the list.** A slim column on the right: File Explorer, Downloads, Documents, Settings,
+  Microsoft Store, Installed apps, Terminal and Task Manager, or your own pick of 22, among them Control Panel,
+  Device Manager, Disk Management, Run and the Recycle Bin.
+- **Your account and the power buttons at the foot.** Your picture and name (a click opens your account), then lock,
+  sleep, hibernate, restart and shut down. When a Windows update waits for a restart the last two get a dot and
+  become Update and restart and Update and shut down.
 - **A Control Center of the same glass.** Wi-Fi, Bluetooth, the hotspot and airplane mode with what they are set to,
   five round switches under them, brightness and volume, the sound output with a list to switch it (a right-click
   on the dock's speaker opens that list directly), the player, the battery. Drag any switch to any place.
@@ -94,7 +101,7 @@ Right-click the dock and choose **Oxid settings**, or open **Oxid** from the Sta
 | --- | --- |
 | Appearance | Liquid Glass on or off, light / dark / auto, tint, clarity, accent color, font (Inter, Segoe UI Variable, Segoe UI) |
 | Dock | Icon size, roundness, maximized apps (with the dock below or full screen, and the apps that do the opposite), what the dock does over a full-screen app, search (off / icon / pill), Task View, notifications, the line under running apps |
-| Start & Clock | Quick access and its rows, seconds in the clock |
+| Start & Clock | Quick access and its rows, recent apps first (off, 4, 6 or 8), the mod store row, the side list and which places and tools are in it, seconds in the clock |
 
 The settings are plain text files in `%ProgramData%\WinRust` (`glass.txt`, `dock-apps.txt`), read again every second.
 
