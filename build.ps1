@@ -4,7 +4,7 @@
 #   .\build.ps1 -KeepTree       build and package build\winrust as it is now (while working on Oxid: see capture.ps1)
 #
 # Needs git and Rust (stable, MSVC toolchain). Everything it makes is in build\ and dist\.
-param([string]$Version = "0.2.2", [switch]$KeepTree)
+param([string]$Version = "0.2.3", [switch]$KeepTree)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $src = "$root\build\winrust"
@@ -45,6 +45,7 @@ $flags = @("-C", "target-feature=+crt-static",
     "--remap-path-prefix=$cargoHome=cargo",
     "--remap-path-prefix=$src=oxid")
 $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
+$env:OXID_VERSION = $Version  # the bar writes it into its diary
 cargo build --release --locked --manifest-path "$src\Cargo.toml" -p topbar -p oxid-settings
 $built = $LASTEXITCODE
 Remove-Item Env:\CARGO_ENCODED_RUSTFLAGS

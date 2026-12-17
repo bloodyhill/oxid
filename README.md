@@ -115,6 +115,9 @@ The settings are plain text files in `%ProgramData%\WinRust` (`glass.txt`, `dock
 - With any app set to full screen, the dock keeps no strip of the screen, so snapped windows also reach under it.
 - Liquid Glass needs a GPU. Switched off, the dock is a plain dark surface that costs almost nothing.
 - The bar uses about 230 MB of memory with Liquid Glass on, and next to no CPU while idle.
+- The bar keeps a short diary in `%ProgramData%\WinRust\oxid-diary.txt`: when it started and ended, what stopped it
+  if it stopped by itself, and which windows came up while a full-screen app was in front. It is there to look into
+  a fault afterwards, stays under 100 KB and never leaves your computer.
 
 ## Build it yourself
 
