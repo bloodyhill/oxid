@@ -67,7 +67,7 @@ own. Everything WinRust's bar does still works.
 ## Install
 
 You need Windows 10 or 11 (x64) and [WinRust](https://github.com/Lemxy/WinRust) installed with its bar. Oxid is built
-from WinRust 0.8.3.
+from WinRust 0.8.4.
 
 1. Download `oxid-…-windows-x64.zip` from [Releases](https://github.com/bloodyhill/oxid/releases/latest) and extract it.
 2. Double-click `install.cmd` and approve the administrator prompt.
