@@ -22,12 +22,16 @@ const WORD_GAP: i32 = 9; // between the language, the battery and the time
 const FOOT: i32 = 9; // how far a foot reaches out along the edge, and up
 const MAX_APPS: usize = 12;
 const RISE_MS: f32 = 150.0; // it comes out of the edge once the dock is down
-const LOOK_MS: u64 = 5000; // the glass looks behind itself again this often
+/// The glass looks behind itself again this often, as the dock's does (the setting; 0: only with a new picture).
+fn look_ms() -> u64 {
+    i18n::style::glass_cfg().look as u64 * 1000
+}
 
 struct State {
     hwnd: HWND,
     dc: HDC,
     bmp: HBITMAP,
+    bits: *mut u32, // the picture's pixels
     w: i32,
     h: i32,
     sig: u64,      // what the kept picture shows (0: none)
@@ -37,11 +41,13 @@ struct State {
     drawn: (u8, i32), // the opacity and the place on screen now
     shown: bool,
     font: (HFONT, u32),
+    /// The picture on its way to one with new glass: where from, where to, since when (see fade.rs).
+    fade: Option<(Vec<u32>, Vec<u32>, u64)>,
 }
 
 thread_local! {
     static ST: RefCell<State> = const { RefCell::new(State {
-        hwnd: null_mut(), dc: null_mut(), bmp: null_mut(), w: 0, h: 0, sig: 0, v: 0.0, at: 0, look: 0, drawn: (0, 0), shown: false, font: (null_mut(), 0),
+        hwnd: null_mut(), dc: null_mut(), bmp: null_mut(), bits: null_mut(), w: 0, h: 0, sig: 0, v: 0.0, at: 0, look: 0, drawn: (0, 0), shown: false, font: (null_mut(), 0), fade: None,
     }) };
 }
 
@@ -111,7 +117,11 @@ unsafe fn running() -> Vec<(HICON, bool)> {
 
 unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if msg == WM_TIMER {
-        update(); // on its way out of the edge
+        if wp == 2 {
+            fade_step(); // on its way to new glass
+        } else {
+            update(); // on its way out of the edge
+        }
         return 0;
     }
     DefWindowProcW(h, msg, wp, lp)
@@ -178,13 +188,26 @@ pub(crate) unsafe fn update() {
     let sig = hs.finish() | 1;
     // the glass looks behind itself again when the picture is made anew, and now and then while it rests (not on its
     // way: the dock is still in the picture then)
-    let (fresh, look) = ST.with_borrow(|s| (s.sig != sig, s.sig != 0 && v >= 1.0 && p <= 0.0 && t.saturating_sub(s.look) >= LOOK_MS));
+    let (fresh, look) = ST.with_borrow(|s| (s.sig != sig, s.sig != 0 && v >= 1.0 && p <= 0.0 && look_ms() > 0 && t.saturating_sub(s.look) >= look_ms()));
     if fresh || look {
         if look || ST.with_borrow(|s| s.sig != 0) {
             liquid::refresh(hwnd);
         }
+        // a look alone (the same icons and words over new glass): the picture on screen goes over to the new one
+        let old = ST.with_borrow(|s| if look && !fresh && s.shown && !s.bits.is_null() { std::slice::from_raw_parts(s.bits, (s.w * s.h) as usize).to_vec() } else { Vec::new() });
         render(hwnd, &apps, &words, p_.accent, p_.text);
-        ST.with_borrow_mut(|s| (s.sig, s.look) = (sig, t));
+        ST.with_borrow_mut(|s| {
+            (s.sig, s.look, s.fade) = (sig, t, None);
+            if !old.is_empty() && old.len() == (s.w * s.h) as usize && !s.bits.is_null() {
+                let px = std::slice::from_raw_parts_mut(s.bits, old.len());
+                if px[..] != old[..] {
+                    let to = px.to_vec();
+                    px.copy_from_slice(&old);
+                    s.fade = Some((old, to, t));
+                    SetTimer(hwnd, 2, 30, None);
+                }
+            }
+        });
     }
     ST.with_borrow_mut(|s| {
         if s.dc.is_null() {
@@ -209,6 +232,30 @@ pub(crate) unsafe fn update() {
     } else {
         KillTimer(hwnd, 1);
     }
+}
+
+/// A step of the notch's way to its new glass: the two pictures mixed and shown where the notch is.
+unsafe fn fade_step() {
+    ST.with_borrow_mut(|s| {
+        let n = (s.w * s.h) as usize;
+        let k = match &s.fade {
+            Some((from, to, t0)) if !s.bits.is_null() && from.len() == n => {
+                let k = crate::fade::part(now_ms().saturating_sub(*t0) as u32, crate::fade::length_ms(i18n::style::glass_cfg().look));
+                crate::fade::mix(from, to, std::slice::from_raw_parts_mut(s.bits, n), k);
+                k
+            }
+            _ => 256,
+        };
+        if s.fade.is_some() && s.shown {
+            let (size, src) = (SIZE { cx: s.w, cy: s.h }, POINT { x: 0, y: 0 });
+            let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: s.drawn.0, AlphaFormat: AC_SRC_ALPHA as u8 };
+            UpdateLayeredWindow(s.hwnd, null_mut(), null(), &size, s.dc, &src, 0, &blend, ULW_ALPHA);
+        }
+        if k >= 256 {
+            s.fade = None;
+            KillTimer(s.hwnd, 2);
+        }
+    });
 }
 
 /// Another app may have put itself over the notch: on top again (no move, no size, no activation).
@@ -325,7 +372,7 @@ unsafe fn render(hwnd: HWND, apps: &[(HICON, bool)], words: &[(String, u32)], ac
             DeleteDC(s.dc);
             DeleteObject(s.bmp);
         }
-        (s.dc, s.bmp, s.w, s.h) = (dc, obmp, w, vis);
+        (s.dc, s.bmp, s.bits, s.w, s.h) = (dc, obmp, obits, w, vis);
     });
 }
 

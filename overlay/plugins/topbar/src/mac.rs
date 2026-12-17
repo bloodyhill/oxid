@@ -448,11 +448,13 @@ pub(crate) unsafe fn tick(hwnd: HWND) {
         BTNS.with_borrow(|b| b.iter().flat_map(|b| &b.wins).for_each(|&w| fit_app(w)));
     }
     seen_apps();
-    // what lies under the glass moves (a page scrolls): looked at again every other second, never while the bar is in use
+    // what lies under the glass moves (a page scrolls): looked at again every other second (the setting: every one
+    // to ten, or never), not while the bar is in use. The new look is blended in, not swapped (fade.rs).
     thread_local! { static AGE: Cell<u32> = const { Cell::new(0) }; }
     let age = AGE.get() + 1;
     AGE.set(age);
-    if over && age % 2 == 0 && HOT.get() == NONE && !fly::any_open() {
+    let every = i18n::style::glass_cfg().look as u32;
+    if over && every > 0 && age % every == 0 && HOT.get() == NONE && !fly::any_open() {
         liquid::refresh(hwnd);
         InvalidateRect(hwnd, null(), 0);
     }

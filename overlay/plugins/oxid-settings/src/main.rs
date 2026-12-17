@@ -372,6 +372,23 @@ impl Glass {
                         SettingsRow::new("Clarity").icon(Icon::Eye, Color::BLUE).show(ui, |ui| {
                             ui.add(Slider::new(&mut clarity, 0.0..=1.0).width(200.0));
                         });
+                        if cfg.liquid {
+                            ui.separator();
+                            SettingsRow::new("Refresh").icon(Icon::Layers, Color::GREEN).show(ui, |ui| {
+                                const EVERY: [u8; 5] = [0, 1, 2, 5, 10];
+                                let was = EVERY.iter().rposition(|&s| s <= cfg.look).unwrap_or(0);
+                                let mut pick = was;
+                                ui.add(Segmented::new(&mut pick, &["Off", "1 s", "2 s", "5 s", "10 s"]).width(260.0));
+                                if pick != was {
+                                    cfg.look = EVERY[pick];
+                                }
+                            });
+                            ui.caption(match cfg.look {
+                                0 => "The glass looks at what is behind it only when a window comes, goes or moves under the dock.",
+                                1 => "The glass looks at what is behind it every second while a window lies under the dock, and blends each look into the next: it never stands still. Uses the most processor time.",
+                                _ => "How often the glass looks at what is behind it while a window lies under the dock. Each new look is blended in over a second.",
+                            });
+                        }
                     });
                     section(ui, "Accent", |ui| {
                         ui.horizontal(|ui| swatches(ui, &mut accent));
@@ -454,8 +471,15 @@ impl Glass {
                                 ui.add(Segmented::new(&mut rows, &["1", "2", "3", "4"]).width(200.0));
                                 cfg.rows = rows as u8 + 1;
                             });
+                            SettingsRow::new("Fill up with the apps you open most").show(ui, |ui| {
+                                ui.add(Toggle::new(&mut cfg.mostused));
+                            });
                         }
-                        ui.caption("Six apps a row: the ones pinned to Start, then the ones you open most. More pins than the rows hold add a row.");
+                        ui.caption(if cfg.mostused {
+                            "Six apps a row: the ones pinned to Start, then the ones you open most. More pins than the rows hold add a row. Right-click a tile to pin it or take it off."
+                        } else {
+                            "Six apps a row: only the ones pinned to Start. More pins than the rows hold add a row. Right-click an app in the list to pin it."
+                        });
                     });
                     section(ui, "App list", |ui| {
                         ui.spacing = 4.0;

@@ -29,6 +29,8 @@ own. Everything WinRust's bar does still works.
 
 - **Liquid Glass.** The dock and its panels refract and blur what is behind them, with a rim of light, rendered by
   [rust-glass](https://github.com/MasterKPG/rust-glass). Light, dark or following Windows. Tint and clarity are yours.
+  When something moves behind the dock the glass blends into the new view over a second instead of jumping; how
+  often it looks is a setting.
 - **A slim dock.** Start, search (a pill, just an icon, or nothing), Task View, your apps with a line under the
   running ones, the tray, a notification bell and the clock on one line.
   Its height and the size of its icons are set apart, each from XS to XL (Oxid settings, Dock).
@@ -42,7 +44,8 @@ own. Everything WinRust's bar does still works.
   battery and the time. Clicks pass through it. Point at it and the dock stands up. Or have the dock hide
   completely, as before (Oxid settings, Dock).
 - **Start with quick access.** Pinned apps as tiles over the list, six a row: two rows unless you set one to four,
-  and more pins than the rows hold add a row. The apps you open most fill up the rest.
+  and more pins than the rows hold add a row. The apps you open most fill up the rest, unless you switch that off.
+  Right-click a tile or a row to open it as administrator, find its file, or pin or unpin it.
 - **Recent apps first.** Under the tiles the list opens with the apps you just installed (marked New until you open
   them), then the ones you used last, then everything from A to Z.
 - **Places and tools beside the list.** A slim column on the right: File Explorer, Downloads, Documents, Settings,
@@ -99,9 +102,9 @@ Right-click the dock and choose **Oxid settings**, or open **Oxid** from the Sta
 
 | Page | What you can set |
 | --- | --- |
-| Appearance | Liquid Glass on or off, light / dark / auto, tint, clarity, accent color, font (Inter, Segoe UI Variable, Segoe UI) |
+| Appearance | Liquid Glass on or off, light / dark / auto, tint, clarity, how often the glass refreshes (off, 1, 2, 5 or 10 s), accent color, font (Inter, Segoe UI Variable, Segoe UI) |
 | Dock | Icon size, roundness, maximized apps (with the dock below or full screen, and the apps that do the opposite), what the dock does over a full-screen app, search (off / icon / pill), Task View, notifications, the line under running apps |
-| Start & Clock | Quick access and its rows, recent apps first (off, 4, 6 or 8), the mod store row, the side list and which places and tools are in it, seconds in the clock |
+| Start & Clock | Quick access, its rows and whether the apps you open most fill it up, recent apps first (off, 4, 6 or 8), the mod store row, the side list and which places and tools are in it, seconds in the clock |
 
 The settings are plain text files in `%ProgramData%\WinRust` (`glass.txt`, `dock-apps.txt`), read again every second.
 

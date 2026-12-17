@@ -189,6 +189,133 @@ struct Cache {
     key: Key,
     baked: Vec<u32>,
     spans: Vec<(i32, i32)>,
+    /// A surface that stays (the dock) goes over to new glass in a moment (see fade.rs). `last`: the frame painted
+    /// last, kept only for a surface `present` shows; `was`: the glass that frame was painted over, kept from when
+    /// the glass is made anew until the next frame; `fade`: the way under way.
+    live: bool,
+    last: Vec<u32>,
+    was: Vec<u32>,
+    fade: Option<Fade>,
+}
+
+/// A frame on its way to `Cache::last`: where it comes from, since when, and a picture of its own to show the steps
+/// with (a paint's picture is gone when the paint is over).
+struct Fade {
+    from: Vec<u32>,
+    t0: std::time::Instant,
+    ms: u32,
+    w: i32,
+    h: i32,
+    dc: HDC,
+    bmp: HBITMAP,
+    bits: *mut u32,
+}
+
+impl Fade {
+    fn k(&self) -> u32 {
+        crate::fade::part(self.t0.elapsed().as_millis().min(60_000) as u32, self.ms)
+    }
+}
+
+impl Drop for Fade {
+    fn drop(&mut self) {
+        unsafe {
+            DeleteDC(self.dc);
+            DeleteObject(self.bmp);
+        }
+    }
+}
+
+const FADE_TIMER: usize = 0x4C51; // on the surface's own window, with a procedure of its own
+const FADE_STEP_MS: u32 = 30;
+
+/// A step of the way of `hwnd`'s frame to its new glass: the two kept frames mixed and shown, nothing painted.
+unsafe extern "system" fn fade_step(hwnd: HWND, _msg: u32, id: usize, _time: u32) {
+    let leans = TILT.with_borrow(|t| t.hwnd == hwnd as isize && t.k > 0.0);
+    let mut wr: RECT = std::mem::zeroed();
+    GetWindowRect(hwnd, &mut wr);
+    let step = CACHE.with_borrow_mut(|c| {
+        let e = c.get_mut(&(hwnd as isize))?;
+        let f = e.fade.as_ref()?;
+        let k = f.k();
+        // lying down, or of another size by now (its next paint shows it as it is): the way ends here
+        if leans || (f.w, f.h) != (wr.right - wr.left, wr.bottom - wr.top) || e.last.len() != f.from.len() {
+            e.fade = None;
+            return None;
+        }
+        crate::fade::mix(&f.from, &e.last, std::slice::from_raw_parts_mut(f.bits, f.from.len()), k);
+        Some((f.dc, f.w, f.h, k >= 256))
+    });
+    let Some((dc, w, h, done)) = step else {
+        KillTimer(hwnd, id);
+        return;
+    };
+    let (size, src) = (SIZE { cx: w, cy: h }, POINT { x: 0, y: 0 });
+    let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+    UpdateLayeredWindow(hwnd, null_mut(), std::ptr::null(), &size, dc, &src, 0, &blend, ULW_ALPHA);
+    if done {
+        KillTimer(hwnd, id);
+        CACHE.with_borrow_mut(|c| {
+            if let Some(e) = c.get_mut(&(hwnd as isize)) {
+                e.fade = None;
+            }
+        });
+    }
+}
+
+/// The frame `present` is about to show, on its way: when the glass under it was made anew the way starts (and the
+/// frame on screen is put into `frame`, to be shown once more); painted again on the way, it is shown as far as the
+/// way is. Returns whether a way is under way.
+unsafe fn fade_frame(hwnd: HWND, frame: &mut [u32], w: i32, h: i32, lean: bool) -> bool {
+    let look = winrust_common::style::glass_cfg().look;
+    CACHE.with_borrow_mut(|c| {
+        let Some(e) = c.get_mut(&(hwnd as isize)) else { return false };
+        if !e.live {
+            return false;
+        }
+        let was = std::mem::take(&mut e.was);
+        if lean || e.last.len() != frame.len() || e.fade.as_ref().is_some_and(|f| (f.w, f.h) != (w, h)) {
+            e.fade = None;
+        } else if was.len() == frame.len() && e.baked.len() == frame.len() {
+            // new glass under this frame: from what is on screen now
+            let from = match &e.fade {
+                Some(f) => {
+                    let mut shown = vec![0; frame.len()];
+                    crate::fade::mix(&f.from, &e.last, &mut shown, f.k());
+                    crate::fade::begin(&shown, &e.last, &was, &e.baked, frame)
+                }
+                None => crate::fade::begin(&e.last, &e.last, &was, &e.baked, frame),
+            };
+            if from[..] == frame[..] {
+                e.fade = None;
+            } else if let Some(f) = &mut e.fade {
+                (f.from, f.t0, f.ms) = (from, std::time::Instant::now(), crate::fade::length_ms(look));
+            } else {
+                let screen = GetDC(null_mut());
+                let dc = CreateCompatibleDC(screen);
+                let (bmp, bits) = crate::mac::dib(screen, w, h);
+                ReleaseDC(null_mut(), screen);
+                if bmp.is_null() || bits.is_null() {
+                    DeleteDC(dc);
+                } else {
+                    SelectObject(dc, bmp);
+                    e.fade = Some(Fade { from, t0: std::time::Instant::now(), ms: crate::fade::length_ms(look), w, h, dc, bmp, bits });
+                    SetTimer(hwnd, FADE_TIMER, FADE_STEP_MS, Some(fade_step));
+                }
+            }
+        } else if let Some(f) = &mut e.fade {
+            crate::fade::carry(&mut f.from, &e.last, frame);
+        }
+        e.last.clear();
+        e.last.extend_from_slice(frame);
+        match &e.fade {
+            Some(f) => {
+                crate::fade::mix(&f.from, &e.last, frame, f.k());
+                true
+            }
+            None => false,
+        }
+    })
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -407,6 +534,7 @@ pub(crate) unsafe fn base(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i3
     }
     CACHE.with_borrow_mut(|c| {
         let e = c.entry(id).or_default();
+        e.live = live;
         let key = Key { serial: if use_gpu { e.serial } else { 0 }, x: scene.left, y: scene.top, w, h, radius, mat: mat as u8, tint: cfg.tint, clarity: cfg.clarity, light, gpu: use_gpu };
         if e.key != key || e.baked.len() != frame.len() {
             let t0 = std::time::Instant::now();
@@ -484,7 +612,11 @@ pub(crate) unsafe fn base(hwnd: HWND, bits: *mut u32, w: i32, h: i32, radius: i3
                 }
             }
             e.spans = cut(&mut baked, w, h, radius);
-            e.baked = baked;
+            // on screen with glass of this size: the frame goes over to the new glass (see `fade_frame`)
+            let old = std::mem::replace(&mut e.baked, baked);
+            if e.shown && e.was.is_empty() && old.len() == e.last.len() && old.len() == frame.len() {
+                e.was = old;
+            }
             // a failed render is tried again on the next frame (until the GPU is given up on)
             e.key = if use_gpu && glass.is_none() { Key::default() } else { key };
             trace(if glass.is_some() { "glass" } else { "plain" }, t0, w, h);
@@ -544,6 +676,7 @@ pub(crate) unsafe fn present(hwnd: HWND, dc: HDC, bits: *mut u32, w: i32, h: i32
         (t.w, t.h) = (w, h);
         t.k
     });
+    fade_frame(hwnd, frame, w, h, lean > 0.0);
     if lean > 0.0 {
         show_tilted(hwnd);
         trace("present", t0, w, h);
@@ -792,4 +925,51 @@ pub(crate) unsafe fn fill(dc: HDC, x: f32, y: f32, w: f32, h: f32, radius: f32, 
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The dock's frame over new glass: shown once more as it was, then on its way, then the new frame.
+    #[test]
+    fn a_frame_over_new_glass_is_blended_in() {
+        let hwnd = 0x7777usize as HWND; // no such window: nothing is shown, the frames are what is looked at
+        let (w, h) = (4, 2);
+        let (old, new) = (vec![0xFF20_2020u32; 8], vec![0xFF60_6060u32; 8]);
+        CACHE.with_borrow_mut(|c| {
+            let e = c.entry(hwnd as isize).or_default();
+            (e.live, e.shown, e.baked, e.last, e.was) = (true, true, new.clone(), old.clone(), old.clone());
+        });
+        let mut frame = new.clone();
+        unsafe {
+            assert!(fade_frame(hwnd, &mut frame, w, h, false));
+            assert_eq!(frame, old, "no jump: the way starts at what is on screen");
+            // half a second later the dock is painted again (the same picture)
+            let back = |ms| CACHE.with_borrow_mut(|c| {
+                let f = c.get_mut(&(hwnd as isize)).unwrap().fade.as_mut().unwrap();
+                f.t0 -= Duration::from_millis(ms);
+            });
+            back(500);
+            frame.copy_from_slice(&new);
+            assert!(fade_frame(hwnd, &mut frame, w, h, false));
+            let grey = frame[0] & 255;
+            assert!((0x38..=0x48).contains(&grey), "half way after half the time: {grey:#x}");
+            back(600);
+            frame.copy_from_slice(&new);
+            fade_frame(hwnd, &mut frame, w, h, false);
+            assert_eq!(frame, new, "there after a second");
+            // the same glass again: nothing to go over to
+            CACHE.with_borrow_mut(|c| {
+                let e = c.get_mut(&(hwnd as isize)).unwrap();
+                (e.fade, e.was) = (None, new.clone());
+            });
+            assert!(!fade_frame(hwnd, &mut frame, w, h, false));
+            // a dock that lies down is shown as it is
+            CACHE.with_borrow_mut(|c| c.get_mut(&(hwnd as isize)).unwrap().was = old.clone());
+            assert!(!fade_frame(hwnd, &mut frame, w, h, true));
+            assert_eq!(frame, new);
+        }
+        forget(hwnd);
+    }
 }
